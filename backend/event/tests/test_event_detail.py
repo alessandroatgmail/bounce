@@ -75,3 +75,24 @@ def test_already_booked_is_false_for_anonymous_request(world_data):
 
     assert response.status_code == 200
     assert response.data["events"][0]["already_booked"] is False
+
+
+def test_nested_child_events_include_localized_name_and_info(student_client, student_user, world_data):
+    festival, children = make_festival_with_children(n_children=1)
+    child = children[0]
+    child.name_it = "Lezione di Lindy Hop"
+    child.name_en = "Lindy Hop Class"
+    child.info = "Legacy info"
+    child.info_it = "Porta scarpe comode"
+    child.info_en = "Wear comfortable shoes"
+    child.save()
+
+    response = student_client.get(f"/api/events/events/{festival.id}/detail/")
+
+    assert response.status_code == 200
+    data = {ev["id"]: ev for ev in response.data["events"]}[child.id]
+    assert data["name_it"] == "Lezione di Lindy Hop"
+    assert data["name_en"] == "Lindy Hop Class"
+    assert data["info"] == "Legacy info"
+    assert data["info_it"] == "Porta scarpe comode"
+    assert data["info_en"] == "Wear comfortable shoes"

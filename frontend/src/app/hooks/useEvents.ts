@@ -54,6 +54,8 @@ export interface EventExtraItem {
 export interface EventItem {
   id: number;
   name: string;
+  name_it: string;
+  name_en: string;
   status: string;
   event_type: { id: number; name: string; frequency: string; partners: number; partner_roles: { id: number; name: string }[] };
   type: string;
@@ -68,6 +70,8 @@ export interface EventItem {
   styles: { id: number; name: string }[];
   events: number[];
   info: string | null;
+  info_it: string | null;
+  info_en: string | null;
   color: string | null;
   image: string | null;
   effective_image: string | null;
@@ -108,6 +112,8 @@ export interface EventItem {
 export interface EventSimple {
   id: number;
   name: string;
+  name_it: string;
+  name_en: string;
   start_date: string;
   end_date: string;
   color: string | null;
@@ -120,6 +126,9 @@ export interface EventSimple {
   // child event, regardless of whether a Contribution backs it — e.g. a
   // free-festival partner pairing never gets one of its own.
   already_booked: boolean;
+  info: string | null;
+  info_it: string | null;
+  info_en: string | null;
 }
 
 // Shape returned by GET /api/events/events/<id>/detail/ — same as EventItem,
@@ -132,6 +141,8 @@ export interface EventDetail extends Omit<EventItem, 'events'> {
 
 export interface EventPayload {
   name: string;
+  name_it?: string;
+  name_en?: string;
   status: string;
   event_type_id: number;
   type: string;
@@ -145,6 +156,8 @@ export interface EventPayload {
   genre_ids?: number[];
   style_ids?: number[];
   info?: string | null;
+  info_it?: string | null;
+  info_en?: string | null;
   color?: string | null;
   payment_days?: number;
   warning_threshold?: number;

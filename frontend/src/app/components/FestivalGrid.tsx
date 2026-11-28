@@ -101,6 +101,11 @@ function EventSlotDialog({
   const isEdit = !!editEvent;
 
   const [name, setName] = useState(editEvent?.name ?? '');
+  const [nameIt, setNameIt] = useState(editEvent?.name_it ?? '');
+  const [nameEn, setNameEn] = useState(editEvent?.name_en ?? '');
+  const [info, setInfo] = useState(editEvent?.info ?? '');
+  const [infoIt, setInfoIt] = useState(editEvent?.info_it ?? '');
+  const [infoEn, setInfoEn] = useState(editEvent?.info_en ?? '');
   const [eventTypeId, setEventTypeId] = useState(editEvent?.event_type.id.toString() ?? '');
   const [levelId, setLevelId] = useState(editEvent?.level?.id.toString() ?? '');
   const [status, setStatus] = useState(editEvent?.status ?? 'draft');
@@ -172,6 +177,8 @@ function EventSlotDialog({
     try {
       const payload: EventPayload = {
         name,
+        name_it: nameIt,
+        name_en: nameEn,
         status,
         event_type_id: Number(eventTypeId),
         type: festival.type,
@@ -188,6 +195,9 @@ function EventSlotDialog({
         membership_ids: selectedMemberships.map(m => m.id),
         block_payment: blockPayment,
         extras: Number(extras) || 0,
+        info: info || null,
+        info_it: infoIt || null,
+        info_en: infoEn || null,
       };
 
       if (isEdit) {
@@ -237,6 +247,16 @@ function EventSlotDialog({
           <div className="space-y-1.5">
             <Label htmlFor="ae-name">{t('festival.event.name')}</Label>
             <Input id="ae-name" value={name} onChange={e => setName(e.target.value)} required />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="ae-name-it">{t('festival.event.nameIt')}</Label>
+              <Input id="ae-name-it" value={nameIt} onChange={e => setNameIt(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ae-name-en">{t('festival.event.nameEn')}</Label>
+              <Input id="ae-name-en" value={nameEn} onChange={e => setNameEn(e.target.value)} />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -292,6 +312,19 @@ function EventSlotDialog({
               <span className="ml-1.5 font-normal text-gray-400 text-xs">{t('festival.event.extrasNote')}</span>
             </Label>
             <Input id="ae-extras" type="number" min={0} value={extras} onChange={e => setExtras(e.target.value)} placeholder="0" />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="ae-info">{t('festival.event.info')}</Label>
+            <Textarea id="ae-info" value={info} onChange={e => setInfo(e.target.value)} rows={3} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ae-info-it">{t('festival.event.infoIt')}</Label>
+            <Textarea id="ae-info-it" value={infoIt} onChange={e => setInfoIt(e.target.value)} rows={3} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ae-info-en">{t('festival.event.infoEn')}</Label>
+            <Textarea id="ae-info-en" value={infoEn} onChange={e => setInfoEn(e.target.value)} rows={3} />
           </div>
 
           <MultiSearchSelect label={t('festival.event.artists')} items={artists.map(a => ({ id: a.id, name: a.full_name }))} selected={selectedArtists} loading={loadingArtists} placeholder={t('festival.event.searchArtist')} onChange={setSelectedArtists} />
@@ -751,6 +784,8 @@ function FestivalInfoTab({ festival, onSaved }: { festival: EventItem; onSaved: 
 
   const [form, setForm] = useState({
     name:            festival.name,
+    name_it:         festival.name_it,
+    name_en:         festival.name_en,
     status:          festival.status,
     type:            festival.type,
     startDate:       festival.start_date.slice(0, 10),
@@ -762,6 +797,8 @@ function FestivalInfoTab({ festival, onSaved }: { festival: EventItem; onSaved: 
     roomId:          String(festival.room.id),
     levelId:         festival.level ? String(festival.level.id) : '',
     info:            festival.info ?? '',
+    info_it:         festival.info_it ?? '',
+    info_en:         festival.info_en ?? '',
     multi_events:    festival.multi_events,
     free:            festival.free,
     block_payment:   festival.block_payment,
@@ -786,6 +823,8 @@ function FestivalInfoTab({ festival, onSaved }: { festival: EventItem; onSaved: 
     try {
       const payload: EventPayload = {
         name:           form.name,
+        name_it:        form.name_it,
+        name_en:        form.name_en,
         status:         form.status,
         event_type_id:  festival.event_type.id,
         type:           form.type,
@@ -800,6 +839,8 @@ function FestivalInfoTab({ festival, onSaved }: { festival: EventItem; onSaved: 
         style_ids:      form.selectedStyles.map(s => s.id),
         available_extra_item_ids: form.selectedExtraItems.map(i => i.id),
         info:           form.info || null,
+        info_it:        form.info_it || null,
+        info_en:        form.info_en || null,
         multi_events:   form.multi_events,
         free:           form.free,
         block_payment:  form.block_payment,
@@ -827,6 +868,16 @@ function FestivalInfoTab({ festival, onSaved }: { festival: EventItem; onSaved: 
         <div className="col-span-2 space-y-1.5">
           <Label>{t('festival.info.festivalName')}</Label>
           <Input value={form.name} onChange={e => set('name', e.target.value)} required />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>{t('festival.info.festivalNameIt')}</Label>
+          <Input value={form.name_it} onChange={e => set('name_it', e.target.value)} />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>{t('festival.info.festivalNameEn')}</Label>
+          <Input value={form.name_en} onChange={e => set('name_en', e.target.value)} />
         </div>
 
         <div className="space-y-1.5">
@@ -988,6 +1039,16 @@ function FestivalInfoTab({ festival, onSaved }: { festival: EventItem; onSaved: 
         <div className="col-span-2 space-y-1.5">
           <Label>{t('festival.info.infoLabel')}</Label>
           <Textarea value={form.info} onChange={e => set('info', e.target.value)} rows={3} placeholder={t('festival.info.infoPlaceholder')} />
+        </div>
+
+        <div className="col-span-2 space-y-1.5">
+          <Label>{t('festival.info.infoLabelIt')}</Label>
+          <Textarea value={form.info_it} onChange={e => set('info_it', e.target.value)} rows={3} placeholder={t('festival.info.infoPlaceholder')} />
+        </div>
+
+        <div className="col-span-2 space-y-1.5">
+          <Label>{t('festival.info.infoLabelEn')}</Label>
+          <Textarea value={form.info_en} onChange={e => set('info_en', e.target.value)} rows={3} placeholder={t('festival.info.infoPlaceholder')} />
         </div>
       </div>
 

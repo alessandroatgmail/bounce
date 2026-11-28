@@ -90,6 +90,11 @@ class Level(models.Model):
 class Event(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     name = models.CharField(max_length=100)
+    # Every existing event in production only has `name`, in Italian — so
+    # it stays the fallback whenever a localized variant is blank, rather
+    # than requiring a backfill. Same pattern as ExtraItem.name/name_it/name_en.
+    name_it = models.CharField(max_length=100, blank=True, default='')
+    name_en = models.CharField(max_length=100, blank=True, default='')
     event_type = models.ForeignKey(EventType, on_delete=models.PROTECT)
     type = models.CharField(max_length=20, choices=Type.choices, default=Type.MEMBERS)
     start_date = models.DateTimeField()
@@ -103,6 +108,10 @@ class Event(models.Model):
     artists = models.ManyToManyField(Artist,)
     level = models.ForeignKey(Level, on_delete=models.PROTECT, null=True)
     info = models.TextField(blank=True, null=True)
+    # Same fallback pattern as name/name_it/name_en — info stays the
+    # legacy/fallback value, these two are the new optional localized ones.
+    info_it = models.TextField(blank=True, null=True)
+    info_en = models.TextField(blank=True, null=True)
     color = ColorField(format="hex", null=True, blank=True)
     image = models.ImageField(upload_to="events/", blank=True, null=True)
     payment_days = models.IntegerField(verbose_name="Giorni per pagare", default=7)
