@@ -44,6 +44,27 @@ class AccommodationType(models.Model):
     def __str__(self):
         return f"{self.extra_item.name} - {self.location.name}"
 
+
+class TShirtGender(models.TextChoices):
+    MALE = "M", "Male"
+    FEMALE = "F", "Female"
+    UNISEX = "unisex", "Unisex"
+
+
+class TShirtType(models.Model):
+    """
+    Side-table extension of a specific ExtraItem row, the same pattern as
+    AccommodationType: the ExtraItem carries the billable price, this
+    carries the t-shirt's size/gender/color details.
+    """
+    extra_item = models.OneToOneField(ExtraItem, on_delete=models.CASCADE, related_name='tshirt_type')
+    size = models.CharField(max_length=10)
+    gender = models.CharField(max_length=10, choices=TShirtGender.choices)
+    color = models.CharField(max_length=50)
+
+    def __str__(self):
+        return f"{self.extra_item.name} - {self.size}/{self.gender}/{self.color}"
+
 class Contribution(models.Model):
 
     status = models.CharField(max_length=20, choices=ContributionStatus.choices, default=ContributionStatus.RECEIVED)
@@ -171,6 +192,23 @@ class Contribution(models.Model):
         contribution is exclusively its own (never shared with another
         contribution) and there's still a positive balance left to pay."""
         return not self.has_shared_transaction and self.remaining_amount > 0
+
+
+class TShirtCollection(models.Model):
+    """Tracks pickup of a t-shirt billed on a contribution: one row per
+    (contribution, tshirt) pair, created automatically when the t-shirt's
+    ExtraItem is added to the contribution."""
+    contribution = models.ForeignKey(Contribution, on_delete=models.CASCADE, related_name='tshirt_collections')
+    tshirt = models.ForeignKey(TShirtType, on_delete=models.CASCADE, related_name='collections')
+    collect = models.BooleanField(default=False)
+    date_collect = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('contribution', 'tshirt')
+
+    def __str__(self):
+        return f"{self.contribution} - {self.tshirt}"
+
 
 class AccomodationRoomType(models.TextChoices):
     FRIENDS = "friends", "Friends"

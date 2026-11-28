@@ -33,7 +33,7 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import status as http_status
 
-from booking.models import Booking, Contribution, ContributionStatus
+from booking.models import Booking, Contribution, ContributionStatus, ExtraItem, TShirtType
 from event.models import Event
 from membership.models import Membership
 from scanner.models import Log
@@ -214,6 +214,93 @@ class TestCheckInSuccess:
 
         assert response.status_code == http_status.HTTP_200_OK
         assert not Log.objects.filter(user=staff_user, event=event).exists()
+
+
+# ── Extra items (e.g. accommodation, t-shirt) ──────────────────────────────────
+
+class TestCheckInExtraItems:
+
+    def test_response_includes_plain_extra_item(self, staff_client, world_data, student_user):
+        event = make_event()
+        contribution = make_contribution(
+            student_user, event, status=ContributionStatus.PAYED,
+            end_date=timezone.now() + timedelta(days=365),
+        )
+        extra_item = ExtraItem.objects.create(
+            name="ACSI Membership", name_it="Tessera ACSI", name_en="ACSI Membership", value=5,
+        )
+        contribution.extra_items.add(extra_item)
+        make_booking(student_user, event, contribution)
+
+        response = check_in(staff_client, student_user, event)
+
+        assert response.status_code == http_status.HTTP_200_OK
+        assert response.data["extra_items"] == [
+            {"id": extra_item.id, "name": "ACSI Membership", "value": "5.00"},
+        ]
+
+    def test_response_includes_tshirt_details(self, staff_client, world_data, student_user):
+        event = make_event()
+        contribution = make_contribution(
+            student_user, event, status=ContributionStatus.PAYED,
+            end_date=timezone.now() + timedelta(days=365),
+        )
+        extra_item = ExtraItem.objects.create(
+            name="Festival Tee", name_it="Maglietta", name_en="Festival Tee", value=15,
+        )
+        TShirtType.objects.create(extra_item=extra_item, size="M", gender="unisex", color="Black")
+        contribution.extra_items.add(extra_item)
+        make_booking(student_user, event, contribution)
+
+        response = check_in(staff_client, student_user, event)
+
+        assert response.status_code == http_status.HTTP_200_OK
+        item = response.data["extra_items"][0]
+        assert item["name"] == "Festival Tee"
+        assert item["size"] == "M"
+        assert item["gender"] == "unisex"
+        assert item["color"] == "Black"
+
+    def test_no_extra_items_returns_empty_list(self, staff_client, world_data, student_user):
+        event = make_event()
+        contribution = make_contribution(
+            student_user, event, status=ContributionStatus.PAYED,
+            end_date=timezone.now() + timedelta(days=365),
+        )
+        make_booking(student_user, event, contribution)
+
+        response = check_in(staff_client, student_user, event)
+
+        assert response.status_code == http_status.HTTP_200_OK
+        assert response.data["extra_items"] == []
+
+    def test_extra_items_included_even_with_warnings(self, staff_client, world_data, student_user):
+        event = make_event()
+        contribution = make_contribution(student_user, event, status=ContributionStatus.RECEIVED)
+        extra_item = ExtraItem.objects.create(
+            name="Festival Tee", name_it="Maglietta", name_en="Festival Tee", value=15,
+        )
+        TShirtType.objects.create(extra_item=extra_item, size="L", gender="M", color="White")
+        contribution.extra_items.add(extra_item)
+        make_booking(student_user, event, contribution)
+
+        response = check_in(staff_client, student_user, event)
+
+        assert response.status_code == http_status.HTTP_200_OK
+        assert response.data["errors"]
+        item = response.data["extra_items"][0]
+        assert item["size"] == "L"
+        assert item["gender"] == "M"
+        assert item["color"] == "White"
+
+    def test_no_contribution_returns_empty_extra_items(self, staff_client, world_data, student_user):
+        event = make_event()
+        make_booking(student_user, event, contribution=None)
+
+        response = check_in(staff_client, student_user, event)
+
+        assert response.status_code == http_status.HTTP_200_OK
+        assert response.data["extra_items"] == []
 
 
 # ── No booking at all ──────────────────────────────────────────────────────────

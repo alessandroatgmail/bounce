@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from './ui/button';
-import { Checkbox } from './ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { ConsentCommunicationItem } from './ConsentCommunicationItem';
 import type { Communication } from '../hooks/useCommunications';
 
 export function CommunicationConsentDialog({
@@ -29,8 +29,6 @@ export function CommunicationConsentDialog({
     if (open) setChecked({});
   }, [open, communications]);
 
-  const title = (c: Communication) => (language === 'it' ? c.title_it : c.title_en) || c.title;
-  const desc = (c: Communication) => (language === 'it' ? c.desc_it : c.desc_en) || c.desc;
   const allChecked = communications.length > 0 && communications.every(c => checked[c.id]);
 
   return (
@@ -43,17 +41,13 @@ export function CommunicationConsentDialog({
 
         <div className="space-y-4 py-2">
           {communications.map(c => (
-            <label key={c.id} className="flex items-start gap-3 rounded-md border p-3 cursor-pointer">
-              <Checkbox
-                className="mt-0.5"
-                checked={!!checked[c.id]}
-                onCheckedChange={value => setChecked(prev => ({ ...prev, [c.id]: value === true }))}
-              />
-              <span className="space-y-1">
-                <span className="block text-sm font-medium text-[#2b2b2b]">{title(c)}</span>
-                <span className="block text-sm text-gray-600 whitespace-pre-wrap">{desc(c)}</span>
-              </span>
-            </label>
+            <ConsentCommunicationItem
+              key={c.id}
+              communication={c}
+              language={language}
+              checked={!!checked[c.id]}
+              onCheckedChange={value => setChecked(prev => ({ ...prev, [c.id]: value }))}
+            />
           ))}
         </div>
 

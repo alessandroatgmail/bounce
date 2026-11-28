@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AccommodationRoom, AccommodationType, Booking, Contribution, ExtraItem, RegistrationLog
+from .models import AccommodationRoom, AccommodationType, Booking, Contribution, ExtraItem, RegistrationLog, TShirtType
 
 
 @admin.register(ExtraItem)
@@ -48,6 +48,15 @@ class AccommodationTypeAdmin(admin.ModelAdmin):
     list_filter = ("location",)
     ordering = ("location__name", "extra_item__name")
     autocomplete_fields = ("extra_item", "location")
+
+
+@admin.register(TShirtType)
+class TShirtTypeAdmin(admin.ModelAdmin):
+    list_display = ("extra_item", "size", "gender", "color")
+    search_fields = ("extra_item__name",)
+    list_filter = ("gender", "size")
+    ordering = ("extra_item__name",)
+    autocomplete_fields = ("extra_item",)
 
 
 @admin.register(AccommodationRoom)

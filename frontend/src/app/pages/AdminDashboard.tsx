@@ -39,6 +39,8 @@ import { MembershipManagementPanel } from '../components/MembershipManagementPan
 import { ContributionsManagementPanel } from '../components/ContributionsManagementPanel';
 import { AcsiExtraItemPanel } from '../components/AcsiExtraItemPanel';
 import { AccommodationTypePanel } from '../components/AccommodationTypePanel';
+import { TShirtTypePanel } from '../components/TShirtTypePanel';
+import { TShirtCollectionPanel } from '../components/TShirtCollectionPanel';
 import { CommunicationPanel } from '../components/CommunicationPanel';
 import { DiscountPanel } from '../components/DiscountPanel';
 import { EmailTemplatesPanel } from '../components/EmailTemplatesPanel';
@@ -102,6 +104,7 @@ export function AdminDashboard() {
   const extraItemModels = [
     { key: 'acsi',               label: 'ACSI' },
     { key: 'accommodation-type', label: language === 'it' ? 'Tipi di Alloggio' : 'Accommodation Types' },
+    { key: 'tshirt-type',        label: language === 'it' ? 'Taglie T-shirt' : 'T-Shirt Types' },
   ];
 
   const tabs = [
@@ -736,6 +739,12 @@ export function AdminDashboard() {
           <TabsContent value="extra-items" className="mt-6">
             {selectedExtraItemModel === 'acsi' && <AcsiExtraItemPanel />}
             {selectedExtraItemModel === 'accommodation-type' && <AccommodationTypePanel />}
+            {selectedExtraItemModel === 'tshirt-type' && (
+              <div className="space-y-6">
+                <TShirtTypePanel />
+                <TShirtCollectionPanel />
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="festivals" className="mt-6">

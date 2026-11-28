@@ -554,7 +554,12 @@ export function Register() {
                     {language === 'it' ? (
                       <>
                         Accetto i{' '}
-                        <a href="#" className="text-[#e67e22] hover:underline">
+                        <a
+                          href="https://www.bounceswinglovers.com/privacy-cookie-policy/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#e67e22] hover:underline"
+                        >
                           termini e condizioni
                         </a>{' '}
                         e la{' '}
@@ -566,7 +571,12 @@ export function Register() {
                     ) : (
                       <>
                         I accept the{' '}
-                        <a href="#" className="text-[#e67e22] hover:underline">
+                        <a
+                          href="https://www.bounceswinglovers.com/privacy-cookie-policy/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#e67e22] hover:underline"
+                        >
                           terms and conditions
                         </a>{' '}
                         and{' '}
