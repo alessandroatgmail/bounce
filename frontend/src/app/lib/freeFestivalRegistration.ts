@@ -25,6 +25,7 @@ export async function submitFreeFestivalRegistration({
   accommodationExtraItemId,
   accommodationRoomType,
   roommateEmails,
+  tshirtExtraItemId,
 }: {
   accessToken: string;
   festivalId: number;
@@ -41,6 +42,7 @@ export async function submitFreeFestivalRegistration({
   accommodationExtraItemId: number | '';
   accommodationRoomType: AccommodationRoomType | '';
   roommateEmails: string[];
+  tshirtExtraItemId: number | '';
 }): Promise<{ ok: true; contributionId: number } | { ok: false; messages: string[] }> {
   const body: Record<string, unknown> = {
     event_id: festivalId,
@@ -74,6 +76,9 @@ export async function submitFreeFestivalRegistration({
       type: accommodationRoomType,
       roommate_emails: roommateEmails.filter(Boolean),
     };
+  }
+  if (tshirtExtraItemId !== '') {
+    body.tshirt = { event_id: festivalId, extra_item_id: tshirtExtraItemId };
   }
 
   try {

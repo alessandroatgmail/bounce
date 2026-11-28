@@ -216,6 +216,38 @@ def _maybe_add_acsi_extra_item(contribution: Contribution, event: Event) -> None
         if acsi_item:
             contribution.extra_items.add(acsi_item)
 
+def user_requires_acsi(user, event: Event) -> bool:
+    """True when the user has no ACSI card, or theirs expires before this
+    event — weekly courses are exempt, no card is required for those."""
+    if event.event_type.frequency == Frequency.WEEKLY:
+        return False
+    return not (
+        user.acsi
+        and user.acsi_expiration_date
+        and user.acsi_expiration_date >= event.start_date.date()
+    )
+
+def acsi_extra_item_for_event(event: Event) -> ExtraItem | None:
+    """The ACSI membership ExtraItem covering the full year the event falls
+    in. ACSI cards are reissued annually (a new ExtraItem each year,
+    expiring 31/12 of its own year), so the right one to bill depends on
+    when the event actually happens, not a fixed name match."""
+    year = event.start_date.year
+    return ExtraItem.objects.filter(
+        name__icontains='ACSI', expiration_date__date=date(year, 12, 31),
+    ).first()
+
+def maybe_add_acsi_extra_item_for_free_festival(contribution: Contribution, event: Event) -> None:
+    """Free-festival (case 4) counterpart to _maybe_add_acsi_extra_item:
+    same "missing or soon-to-expire card" condition, but looks up the
+    year-specific ACSI ExtraItem instead of a fixed name match (see
+    acsi_extra_item_for_event)."""
+    if not user_requires_acsi(contribution.user, event):
+        return
+    acsi_item = acsi_extra_item_for_event(event)
+    if acsi_item:
+        contribution.extra_items.add(acsi_item)
+
 def _dispatch_change_status_email(contribution_id: int, user_id: int, old_status: str, new_status: str) -> None:
     if new_status == ContributionStatus.ACCEPTED:
         send_email_accept_email.delay(user_id=user_id, contribution_id=contribution_id)

@@ -40,6 +40,11 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/d-admin/, /^\/ws/, /^\/static/],
+        // Default is 2 MiB; the main chunk sits right at that edge, so a
+        // small addition anywhere routinely tips the production build into
+        // failing precache generation entirely. Raised with headroom rather
+        // than chased every time the bundle grows by a few KB.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       manifest: {
         name: 'Bounce Dance School',

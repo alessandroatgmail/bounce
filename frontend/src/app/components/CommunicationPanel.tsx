@@ -92,6 +92,11 @@ function CommunicationForm({
 
       <div className="space-y-2">
         <Label>{language === 'it' ? 'Descrizione' : 'Description'}</Label>
+        <p className="text-xs text-gray-400">
+          {language === 'it'
+            ? 'Puoi inserire un link HTML, es. <a href="https://...">maggiori informazioni</a> — si apre in una finestra popup.'
+            : 'You can include an HTML link, e.g. <a href="https://...">learn more</a> — it opens in a popup window.'}
+        </p>
         <Textarea rows={5} value={form.desc} onChange={e => set('desc', e.target.value)} required />
       </div>
       <div className="space-y-2">

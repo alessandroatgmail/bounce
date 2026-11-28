@@ -41,6 +41,14 @@ export interface EventExtraItem {
     occupants_per_room: number;
     available_rooms: number;
   } | null;
+  // Present only for a t-shirt extra item (see TShirtType on the backend)
+  // — null for a plain one (e.g. ACSI) or an accommodation.
+  tshirt_type: {
+    id: number;
+    size: string;
+    gender: 'M' | 'F' | 'unisex';
+    color: string;
+  } | null;
 }
 
 export interface EventItem {
@@ -85,6 +93,11 @@ export interface EventItem {
     type: AccommodationRoomType;
     roommates: { email: string; first_name: string; last_name: string }[];
   } | null;
+  // Set when the viewer has no ACSI card, or theirs expires before this
+  // event — billed automatically on registration (see
+  // FreeFestivalContributionSerializer.create()), so the frontend shows
+  // it as a fixed line item rather than letting the student pick it.
+  required_acsi_extra_item: EventExtraItem | null;
 }
 
 // Lightweight shape of a child event (a festival session, or one occurrence

@@ -52,7 +52,21 @@ const isInClassWindow = (startDate: string, endDate: string): boolean => {
   return start - HOURS_BEFORE * 60 * 60 * 1000 <= now && now <= end + HOURS_AFTER * 60 * 60 * 1000;
 };
 
-type ScanOutcome = { kind: 'success' | 'warning' | 'error'; message: string; name?: string };
+type ExtraItemInfo = {
+  id: number;
+  name: string;
+  value: string;
+  size?: string;
+  gender?: string;
+  color?: string;
+};
+
+type ScanOutcome = {
+  kind: 'success' | 'warning' | 'error';
+  message: string;
+  name?: string;
+  extraItems?: ExtraItemInfo[];
+};
 
 export function ScanSection() {
   const { accessToken } = useAuth();
@@ -115,14 +129,15 @@ export function ScanSection() {
       });
       const body = await res.json().catch(() => ({}));
       const name = [body.first_name, body.last_name].filter(Boolean).join(' ') || undefined;
+      const extraItems: ExtraItemInfo[] | undefined = Array.isArray(body.extra_items) ? body.extra_items : undefined;
 
       if (res.ok && (!body.errors || body.errors.length === 0)) {
         const message = it ? 'Check-in effettuato.' : 'Checked in.';
-        setLastOutcome({ kind: 'success', message, name });
+        setLastOutcome({ kind: 'success', message, name, extraItems });
         toast.success(name ? `${message} — ${name}` : message);
       } else if (res.ok) {
         const message = (body.errors as string[]).join(' — ');
-        setLastOutcome({ kind: 'warning', message, name });
+        setLastOutcome({ kind: 'warning', message, name, extraItems });
         const prefix = it ? 'Check-in con avvisi' : 'Checked in with warnings';
         toast.warning(name ? `${prefix} — ${name}: ${message}` : `${prefix}: ${message}`);
       } else {
@@ -337,9 +352,26 @@ export function ScanSection() {
                   {lastOutcome.kind === 'success'
                     ? <CheckCircle2 className="size-4 mt-0.5 flex-shrink-0" />
                     : <XCircle className="size-4 mt-0.5 flex-shrink-0" />}
-                  <div className="flex flex-col">
+                  <div className="flex flex-col gap-1 w-full">
                     {lastOutcome.name && <span className="font-semibold">{lastOutcome.name}</span>}
                     <span>{lastOutcome.message}</span>
+                    {lastOutcome.extraItems && lastOutcome.extraItems.length > 0 && (
+                      <ul className="mt-1 flex flex-col gap-0.5 border-t border-current/20 pt-1">
+                        {lastOutcome.extraItems.map(item => (
+                          <li key={item.id} className="text-xs">
+                            <span className="font-medium">{item.name}</span>
+                            {item.size && (
+                              <span>
+                                {' — '}
+                                {it ? 'Taglia' : 'Size'} {item.size}
+                                {item.gender && ` · ${item.gender}`}
+                                {item.color && ` · ${item.color}`}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
               ) : null}

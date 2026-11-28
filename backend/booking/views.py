@@ -15,8 +15,8 @@ from django.conf import settings
 from config.models import SiteSettings
 from event.models import Event
 from membership.models import Membership
-from .models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, Contribution, ContributionStatus, ExtraItem, RegistrationLog
-from .serializers import AccommodationRoomSerializer, AccommodationTypeSerializer, AcsiExtraItemSerializer, BookingSerializer, ContributionAdminListSerializer, ContributionOverviewSerializer, ContributionSerializer, ExtraItemSerializer, FestivalContributionSerializer, FreeFestivalContributionSerializer, UserBookingSerializer, UserContributionSerializer, _validate_membership_events
+from .models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, Contribution, ContributionStatus, ExtraItem, RegistrationLog, TShirtType, TShirtCollection
+from .serializers import AccommodationRoomSerializer, AccommodationTypeSerializer, AcsiExtraItemSerializer, BookingSerializer, ContributionAdminListSerializer, ContributionOverviewSerializer, ContributionSerializer, ExtraItemSerializer, FestivalContributionSerializer, FreeFestivalContributionSerializer, TShirtCollectionSerializer, TShirtTypeSerializer, UserBookingSerializer, UserContributionSerializer, _validate_membership_events
 from .utils import sync_bookings
 from utils.tasks import send_email
 
@@ -119,6 +119,68 @@ class AccommodationTypeViewSet(viewsets.ModelViewSet):
             })
 
         return Response(results)
+
+
+class TShirtTypeViewSet(viewsets.ModelViewSet):
+    serializer_class = TShirtTypeSerializer
+    queryset = TShirtType.objects.select_related('extra_item').all()
+    permission_classes = [IsAdminUser]
+
+    def perform_destroy(self, instance):
+        # Created together with its ExtraItem via this endpoint, so it's
+        # deleted together too — otherwise the billing line it created
+        # would be orphaned in the generic extra-items catalog.
+        extra_item = instance.extra_item
+        instance.delete()
+        extra_item.delete()
+
+
+class TShirtCollectionPagination(PageNumberPagination):
+    page_size = 10
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+
+class TShirtCollectionViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Admin: who bought a t-shirt and whether they've collected it yet.
+    List + toggle `collect` only — rows are created automatically when a
+    t-shirt extra item is billed on a contribution (see
+    _create_tshirt_collections), never here."""
+    serializer_class = TShirtCollectionSerializer
+    permission_classes = [IsAdminUser]
+    pagination_class = TShirtCollectionPagination
+
+    def get_queryset(self):
+        qs = (
+            TShirtCollection.objects
+            # A cancelled contribution never actually gets a t-shirt, so it
+            # never belongs in a pickup-tracking list — this holds
+            # regardless of the `status` filter below.
+            .exclude(contribution__status=ContributionStatus.CANCELLED)
+            .select_related('contribution', 'contribution__user', 'tshirt', 'tshirt__extra_item')
+            .order_by('contribution__user__last_name', 'contribution__user__first_name')
+        )
+
+        name = self.request.query_params.get('name', '').strip()
+        if name:
+            qs = qs.filter(
+                Q(contribution__user__first_name__icontains=name)
+                | Q(contribution__user__last_name__icontains=name)
+            )
+
+        status_param = self.request.query_params.get('status', '').strip()
+        if status_param:
+            qs = qs.filter(contribution__status=status_param)
+
+        collect_param = self.request.query_params.get('collect', '').strip().lower()
+        if collect_param in ('true', 'false'):
+            qs = qs.filter(collect=(collect_param == 'true'))
+
+        event_id = self.request.query_params.get('event', '').strip()
+        if event_id:
+            qs = qs.filter(contribution__events__id=event_id)
+
+        return qs.distinct()
 
 
 class AccommodationRoomViewSet(viewsets.ModelViewSet):

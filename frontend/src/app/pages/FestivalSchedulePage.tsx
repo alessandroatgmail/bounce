@@ -631,11 +631,33 @@ export function FestivalSchedulePage() {
   const [selectedAccommodationExtraItemId, setSelectedAccommodationExtraItemId] = useState<number | ''>('');
   const [accommodationRoomType, setAccommodationRoomType] = useState<AccommodationRoomType | ''>('');
   const [roommateEmails, setRoommateEmails] = useState<string[]>([]);
+  // Explicit "I don't want a room" opt-out — see FestivalExtraSteps.
+  const [declineAccommodation, setDeclineAccommodation] = useState(false);
+  const [selectedTshirtExtraItemId, setSelectedTshirtExtraItemId] = useState<number | ''>('');
   const [registerStatus, setRegisterStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [registerErrors, setRegisterErrors] = useState<string[]>([]);
   const { fetchFor: fetchCommunications } = useCommunicationsForUser(accessToken);
   const [consentOpen, setConsentOpen] = useState(false);
   const [consentCommunications, setConsentCommunications] = useState<Communication[]>([]);
+  // Consents tied to the chosen accommodation/t-shirt extra item — shown
+  // inline under that item's own section in FestivalExtraSteps, not in the
+  // popup above (that one's left for event/plan-level consents only).
+  const [accommodationCommunications, setAccommodationCommunications] = useState<Communication[]>([]);
+  const [tshirtCommunications, setTshirtCommunications] = useState<Communication[]>([]);
+  const [extraItemConsentChecks, setExtraItemConsentChecks] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    if (!selectedAccommodationExtraItemId) { setAccommodationCommunications([]); return; }
+    fetchCommunications({ extraItem: selectedAccommodationExtraItemId }).then(setAccommodationCommunications);
+  }, [selectedAccommodationExtraItemId, fetchCommunications]);
+
+  useEffect(() => {
+    if (!selectedTshirtExtraItemId) { setTshirtCommunications([]); return; }
+    fetchCommunications({ extraItem: selectedTshirtExtraItemId }).then(setTshirtCommunications);
+  }, [selectedTshirtExtraItemId, fetchCommunications]);
+
+  const handleToggleCommunicationCheck = (id: number, checked: boolean) =>
+    setExtraItemConsentChecks(prev => ({ ...prev, [id]: checked }));
 
   // Someone else already listed this student as a "friends" roommate —
   // their own accommodation choice is pre-filled (and locked, in
@@ -814,18 +836,22 @@ export function FestivalSchedulePage() {
     setPerEventRoleIds(prev => ({ ...prev, [eventId]: roleId }));
 
   // Gate in front of handleRegister: any Communication tied to this
-  // festival, the chosen accommodation extra item, or the chosen plan must
-  // be flagged by the student first. No matches means nothing to show, so
-  // registration proceeds immediately instead of popping an empty dialog.
+  // festival or the chosen plan must be flagged by the student first —
+  // extra-item-level consents are already handled inline, in the extras
+  // step itself (FestivalExtraSteps won't let the student past it
+  // otherwise), so they're not re-asked here. No matches means nothing to
+  // show, so registration proceeds immediately instead of popping an
+  // empty dialog.
+  const extraItemConsentIds = [...accommodationCommunications, ...tshirtCommunications].map(c => c.id);
+
   const handleRegisterClick = async () => {
     if (!festival) return;
     const communications = await fetchCommunications({
       event: festival.id,
-      extraItem: selectedAccommodationExtraItemId,
       plan: selectedMembershipId ? Number(selectedMembershipId) : '',
     });
     if (communications.length === 0) {
-      handleRegister();
+      handleRegister(extraItemConsentIds);
       return;
     }
     setConsentCommunications(communications);
@@ -870,6 +896,7 @@ export function FestivalSchedulePage() {
       accommodationExtraItemId: selectedAccommodationExtraItemId,
       accommodationRoomType: effectiveRoomType,
       roommateEmails,
+      tshirtExtraItemId: selectedTshirtExtraItemId,
     });
     if (!result.ok) {
       setRegisterErrors(result.messages.length > 0 ? result.messages : [t('festival.registration.error')]);
@@ -908,7 +935,23 @@ export function FestivalSchedulePage() {
     <div className="container mx-auto px-4 py-8 space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            // Steps nest inside this one page (schedule -> extras -> recap)
+            // — only leaving the first one actually leaves the page itself;
+            // from either of the other two, this button just steps back
+            // one, same as each step's own "Back" button.
+            if (step === 'recap') {
+              setStep(festival.available_extra_items.length > 0 ? 'extras' : 'schedule');
+            } else if (step === 'extras') {
+              setStep('schedule');
+            } else {
+              navigate(-1);
+            }
+          }}
+        >
           <ArrowLeft className="size-4 mr-1" /> {t('festival.schedule.back')}
         </Button>
         <div>
@@ -1080,6 +1123,21 @@ export function FestivalSchedulePage() {
                 return next;
               });
             }}
+            declineAccommodation={declineAccommodation}
+            onToggleDeclineAccommodation={value => {
+              setDeclineAccommodation(value);
+              if (value) {
+                setSelectedAccommodationExtraItemId('');
+                setAccommodationRoomType('');
+                setRoommateEmails([]);
+              }
+            }}
+            selectedTshirtExtraItemId={selectedTshirtExtraItemId}
+            onSelectTshirtExtraItem={setSelectedTshirtExtraItemId}
+            accommodationCommunications={accommodationCommunications}
+            tshirtCommunications={tshirtCommunications}
+            communicationChecks={extraItemConsentChecks}
+            onToggleCommunicationCheck={handleToggleCommunicationCheck}
             onBackToSchedule={() => setStep('schedule')}
             onContinueToRecap={() => setStep('recap')}
             onBackFromRecap={() => setStep(festival.available_extra_items.length > 0 ? 'extras' : 'schedule')}
@@ -1097,7 +1155,7 @@ export function FestivalSchedulePage() {
         t={t}
         onConfirm={() => {
           setConsentOpen(false);
-          handleRegister(consentCommunications.map(c => c.id));
+          handleRegister([...extraItemConsentIds, ...consentCommunications.map(c => c.id)]);
         }}
       />
     </div>

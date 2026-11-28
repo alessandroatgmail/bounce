@@ -1,8 +1,11 @@
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { ConsentCommunicationItem } from './ConsentCommunicationItem';
 import type { AccommodationRoomType, EventDetail, EventSimple } from '../hooks/useEvents';
+import type { Communication } from '../hooks/useCommunications';
 
 // Split out of FestivalSchedulePage and lazy-loaded from there: these two
 // steps (extras, recap) are only needed after the student has already
@@ -38,6 +41,14 @@ export default function FestivalExtraSteps({
   onSelectAccommodationRoomType,
   roommateEmails,
   onRoommateEmailChange,
+  declineAccommodation,
+  onToggleDeclineAccommodation,
+  selectedTshirtExtraItemId,
+  onSelectTshirtExtraItem,
+  accommodationCommunications,
+  tshirtCommunications,
+  communicationChecks,
+  onToggleCommunicationCheck,
   onBackToSchedule,
   onContinueToRecap,
   onBackFromRecap,
@@ -64,16 +75,29 @@ export default function FestivalExtraSteps({
   onSelectAccommodationRoomType: (roomType: AccommodationRoomType | '') => void;
   roommateEmails: string[];
   onRoommateEmailChange: (index: number, value: string) => void;
+  // Explicit "I don't want a room" opt-out — clears and locks the select
+  // (and, since nothing stays selected, the consents under it) rather than
+  // just leaving the dropdown on its blank option, so declining is a
+  // deliberate action rather than an easily-missed non-choice.
+  declineAccommodation: boolean;
+  onToggleDeclineAccommodation: (value: boolean) => void;
+  selectedTshirtExtraItemId: number | '';
+  onSelectTshirtExtraItem: (id: number | '') => void;
+  // Consents tied to the currently selected accommodation/t-shirt extra
+  // item — shown inline right under that item's own section, not in a
+  // separate popup (event/plan-level consents still use the popup, via
+  // CommunicationConsentDialog).
+  accommodationCommunications: Communication[];
+  tshirtCommunications: Communication[];
+  communicationChecks: Record<number, boolean>;
+  onToggleCommunicationCheck: (id: number, checked: boolean) => void;
   onBackToSchedule: () => void;
   onContinueToRecap: () => void;
   onBackFromRecap: () => void;
   onConfirm: () => void;
 }) {
-  // Only "accommodation" is wired up so far — a t-shirt (or any other)
-  // section will get its own block here the same way, once the backend
-  // has a way to tell its extra items apart too. Computed up here, not
-  // just inside the 'extras' branch, so the recap step can show what was
-  // picked without recomputing it differently.
+  // Computed up here, not just inside the 'extras' branch, so the recap
+  // step can show what was picked without recomputing it differently.
   const accommodationOptions = festival.available_extra_items.filter(i => i.accommodation_type !== null);
   const selectedAccommodation = accommodationOptions.find(i => i.id === selectedAccommodationExtraItemId);
   // description_en_it is the Italian text (an existing naming quirk on
@@ -83,6 +107,15 @@ export default function FestivalExtraSteps({
     ? (locale.startsWith('it') ? selectedAccommodation.description_en_it : selectedAccommodation.description_en)
       || selectedAccommodation.description || ''
     : '';
+  const tshirtOptions = festival.available_extra_items.filter(i => i.tshirt_type !== null);
+  const selectedTshirt = tshirtOptions.find(i => i.id === selectedTshirtExtraItemId);
+  const tshirtDescription = selectedTshirt
+    ? (locale.startsWith('it') ? selectedTshirt.description_en_it : selectedTshirt.description_en)
+      || selectedTshirt.description || ''
+    : '';
+  // ConsentCommunicationItem expects a plain 'it'/'en' language code, not
+  // locale's 'it-IT'/'en-GB' shape.
+  const language = locale.startsWith('it') ? 'it' : 'en';
   const roomTypeLabels: Record<AccommodationRoomType, string> = {
     females: t('festival.extras.roomTypeFemale'),
     'all males': t('festival.extras.roomTypeMale'),
@@ -104,12 +137,35 @@ export default function FestivalExtraSteps({
     // generic error) once they've already reached the recap step.
     const roommateEmailsValid = Array.from({ length: roommateSlots }, (_, i) => (roommateEmails[i] ?? '').trim())
       .every(email => EMAIL_REGEX.test(email));
+    // When there's accommodation to pick from, leaving it blank is no
+    // longer a silent "no room" — the student must either tick "I don't
+    // want a room" or actually select one before moving on.
+    const accommodationChoiceMade = accommodationOptions.length === 0
+      || !!accommodationAssignment
+      || declineAccommodation
+      || !!selectedAccommodationExtraItemId;
+    // All of them, both sections — the student can't continue until every
+    // consent tied to whatever they've actually picked is checked.
+    const extraItemCommunications = [...accommodationCommunications, ...tshirtCommunications];
+    const extraItemConsentsSatisfied = extraItemCommunications.every(c => communicationChecks[c.id]);
 
     return (
-      <div className="max-w-2xl space-y-6">
+      <div className="max-w-2xl mx-auto space-y-6">
         <h2 className="text-sm font-semibold text-[#2b2b2b] uppercase tracking-wide">
           {t('festival.extras.title')}
         </h2>
+
+        {festival.required_acsi_extra_item && (
+          // Billed automatically on registration (no card, or an expiring
+          // one) — shown so the student isn't surprised by it later, but
+          // not a choice: see required_acsi_extra_item on the backend.
+          <div className="space-y-1.5 rounded-md border bg-gray-50 p-3">
+            <Label>{t('festival.extras.acsiRequired')}</Label>
+            <p className="text-sm font-medium text-[#2b2b2b]">
+              {festival.required_acsi_extra_item.name} (€{festival.required_acsi_extra_item.value})
+            </p>
+          </div>
+        )}
 
         {accommodationAssignment ? (
           // Someone else already seated this student in a room (the
@@ -133,10 +189,19 @@ export default function FestivalExtraSteps({
           <>
             {accommodationOptions.length > 0 && (
               <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                  <Checkbox
+                    checked={declineAccommodation}
+                    onCheckedChange={value => onToggleDeclineAccommodation(value === true)}
+                  />
+                  {t('festival.extras.noAccommodation')}
+                </label>
+
                 <Label>{t('festival.extras.accommodation')}</Label>
                 <select
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs disabled:opacity-50"
                   value={selectedAccommodationExtraItemId}
+                  disabled={declineAccommodation}
                   onChange={e => onSelectAccommodationExtraItem(e.target.value ? Number(e.target.value) : '')}
                 >
                   <option value="">{t('festival.extras.selectAccommodation')}</option>
@@ -148,6 +213,9 @@ export default function FestivalExtraSteps({
                 </select>
                 {accommodationDescription && (
                   <p className="text-sm text-gray-500 whitespace-pre-line">{accommodationDescription}</p>
+                )}
+                {!accommodationChoiceMade && (
+                  <p className="text-xs text-red-600">{t('festival.extras.accommodationChoiceRequired')}</p>
                 )}
               </div>
             )}
@@ -188,12 +256,61 @@ export default function FestivalExtraSteps({
           </>
         )}
 
+        {accommodationCommunications.length > 0 && (
+          <div className="space-y-2">
+            {accommodationCommunications.map(c => (
+              <ConsentCommunicationItem
+                key={c.id}
+                communication={c}
+                language={language}
+                checked={!!communicationChecks[c.id]}
+                onCheckedChange={checked => onToggleCommunicationCheck(c.id, checked)}
+              />
+            ))}
+          </div>
+        )}
+
+        {tshirtOptions.length > 0 && (
+          <div className="space-y-1.5">
+            <Label>{t('festival.extras.tshirt')}</Label>
+            <select
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
+              value={selectedTshirtExtraItemId}
+              onChange={e => onSelectTshirtExtraItem(e.target.value ? Number(e.target.value) : '')}
+            >
+              <option value="">{t('festival.extras.selectTshirt')}</option>
+              {tshirtOptions.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.name} — {item.tshirt_type!.size}/{item.tshirt_type!.color} (€{item.value})
+                </option>
+              ))}
+            </select>
+            {tshirtDescription && (
+              <p className="text-sm text-gray-500 whitespace-pre-line">{tshirtDescription}</p>
+            )}
+          </div>
+        )}
+
+        {tshirtCommunications.length > 0 && (
+          <div className="space-y-2">
+            {tshirtCommunications.map(c => (
+              <ConsentCommunicationItem
+                key={c.id}
+                communication={c}
+                language={language}
+                checked={!!communicationChecks[c.id]}
+                onCheckedChange={checked => onToggleCommunicationCheck(c.id, checked)}
+              />
+            ))}
+          </div>
+        )}
+
         <div className="flex justify-between">
           <Button variant="outline" onClick={onBackToSchedule}>
             <ArrowLeft className="size-4 mr-1" /> {t('festival.schedule.back')}
           </Button>
           <Button
-            disabled={!roommateEmailsValid}
+            disabled={!roommateEmailsValid || !extraItemConsentsSatisfied || !accommodationChoiceMade}
             className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white disabled:opacity-50"
             onClick={onContinueToRecap}
           >
@@ -209,7 +326,7 @@ export default function FestivalExtraSteps({
   const isFlexible = selectedRoleId === flexibleRoleId;
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6">
       <h2 className="text-sm font-semibold text-[#2b2b2b] uppercase tracking-wide">
         {t('festival.recap.title')}
       </h2>
@@ -247,26 +364,48 @@ export default function FestivalExtraSteps({
         })}
       </div>
 
-      {selectedAccommodation && (
+      {(selectedAccommodation || selectedTshirt || festival.required_acsi_extra_item) && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-[#2b2b2b] uppercase tracking-wide">
             {t('festival.extras.title')}
           </h3>
           <div className="border rounded-lg divide-y bg-white">
-            <div className="px-4 py-2.5 space-y-1">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                {t('festival.extras.accommodation')}
-              </p>
-              <p className="text-sm font-medium text-[#2b2b2b]">
-                {selectedAccommodation.name} — {selectedAccommodation.accommodation_type!.location.name}
-              </p>
-              {accommodationRoomType && (
-                <p className="text-xs text-gray-500">{roomTypeLabels[accommodationRoomType]}</p>
-              )}
-              {roommateEmails.filter(Boolean).length > 0 && (
-                <p className="text-xs text-gray-500">{roommateEmails.filter(Boolean).join(', ')}</p>
-              )}
-            </div>
+            {festival.required_acsi_extra_item && (
+              <div className="px-4 py-2.5 space-y-1">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                  {t('festival.extras.acsiRequired')}
+                </p>
+                <p className="text-sm font-medium text-[#2b2b2b]">
+                  {festival.required_acsi_extra_item.name} (€{festival.required_acsi_extra_item.value})
+                </p>
+              </div>
+            )}
+            {selectedAccommodation && (
+              <div className="px-4 py-2.5 space-y-1">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                  {t('festival.extras.accommodation')}
+                </p>
+                <p className="text-sm font-medium text-[#2b2b2b]">
+                  {selectedAccommodation.name} — {selectedAccommodation.accommodation_type!.location.name}
+                </p>
+                {accommodationRoomType && (
+                  <p className="text-xs text-gray-500">{roomTypeLabels[accommodationRoomType]}</p>
+                )}
+                {roommateEmails.filter(Boolean).length > 0 && (
+                  <p className="text-xs text-gray-500">{roommateEmails.filter(Boolean).join(', ')}</p>
+                )}
+              </div>
+            )}
+            {selectedTshirt && (
+              <div className="px-4 py-2.5 space-y-1">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                  {t('festival.extras.tshirt')}
+                </p>
+                <p className="text-sm font-medium text-[#2b2b2b]">
+                  {selectedTshirt.name} — {selectedTshirt.tshirt_type!.size}/{selectedTshirt.tshirt_type!.color}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

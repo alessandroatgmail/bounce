@@ -810,6 +810,89 @@ class TestContributionExtraItemsCRUD:
         assert list(c.extra_items.values_list("pk", flat=True)) == [extra.pk]
 
 
+class TestContributionTShirtCollection:
+    """Adding a t-shirt extra item to a contribution creates a tracking
+    TShirtCollection row (contribution, tshirt, collect, date_collect)."""
+
+    def make_tshirt_extra_item(self, name="Festival Tee"):
+        from booking.models import ExtraItem, TShirtType
+        extra = ExtraItem.objects.create(name=name, name_it=name, name_en=name, value="15.00")
+        tshirt_type = TShirtType.objects.create(extra_item=extra, size="M", gender="unisex", color="Black")
+        return extra, tshirt_type
+
+    def test_create_with_tshirt_extra_item_creates_collection_record(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        res = admin_client.post(
+            LIST_URL,
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_201_CREATED
+        c = Contribution.objects.get(pk=res.data["id"])
+        collection = TShirtCollection.objects.get(contribution=c, tshirt=tshirt_type)
+        assert collection.collect is False
+        assert collection.date_collect is None
+
+    def test_create_with_non_tshirt_extra_item_does_not_create_collection(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection, ExtraItem
+        extra = ExtraItem.objects.create(
+            name="ACSI Membership", name_it="ACSI Membership", name_en="ACSI Membership", value="5.00",
+        )
+        res = admin_client.post(
+            LIST_URL,
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_201_CREATED
+        assert TShirtCollection.objects.count() == 0
+
+    def test_update_adds_tshirt_extra_item_creates_collection_record(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        c = Contribution.objects.create(amount="100.00", user=subject_user)
+        res = admin_client.put(
+            detail_url(c.pk),
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_200_OK
+        assert TShirtCollection.objects.filter(contribution=c, tshirt=tshirt_type).exists()
+
+    def test_update_keeps_existing_collection_record_without_duplicating(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        c = Contribution.objects.create(amount="100.00", user=subject_user)
+        c.extra_items.add(extra)
+        existing = TShirtCollection.objects.create(contribution=c, tshirt=tshirt_type, collect=True)
+        res = admin_client.put(
+            detail_url(c.pk),
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_200_OK
+        assert TShirtCollection.objects.filter(contribution=c, tshirt=tshirt_type).count() == 1
+        existing.refresh_from_db()
+        assert existing.collect is True
+
+    def test_update_removing_tshirt_extra_item_keeps_collection_record(self, admin_client, subject_user, db):
+        """Removing the extra item from the contribution doesn't delete the
+        collection record — it's an admin pickup-tracking record, not tied
+        to the contribution's current extra_items state."""
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        c = Contribution.objects.create(amount="100.00", user=subject_user)
+        c.extra_items.add(extra)
+        TShirtCollection.objects.create(contribution=c, tshirt=tshirt_type)
+        res = admin_client.put(
+            detail_url(c.pk),
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_200_OK
+        assert TShirtCollection.objects.filter(contribution=c, tshirt=tshirt_type).exists()
+
+
 # ── end_date auto-computation (admin) ─────────────────────────────────────────
 
 class TestContributionEndDate:

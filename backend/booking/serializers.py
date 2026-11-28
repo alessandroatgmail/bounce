@@ -15,9 +15,19 @@ from event.models import Event, Level, Location, PartnerRole
 from event.serializers import EventSerializer, LocationSerializer
 from membership.models import Membership, Discount
 from membership.serializers import MembershipSerializer, DiscountSerializer
-from .models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, BookingStatus, Contribution, ContributionStatus, ExtraItem
+from .models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, BookingStatus, Contribution, ContributionStatus, ExtraItem, TShirtType, TShirtCollection
 from .utils import sync_bookings, book_events_for_contribution, _recurring_children_window
 
+
+
+def _create_tshirt_collections(contribution, extra_items):
+    """Ensure a TShirtCollection row exists for each t-shirt ExtraItem among
+    extra_items. Idempotent — doesn't touch rows that already exist, so an
+    admin's collect/date_collect never gets reset by a later update."""
+    for extra_item in extra_items:
+        tshirt_type = getattr(extra_item, 'tshirt_type', None)
+        if tshirt_type is not None:
+            TShirtCollection.objects.get_or_create(contribution=contribution, tshirt=tshirt_type)
 
 
 def _validate_membership_events(membership, events, field='event_id'):
@@ -119,6 +129,65 @@ class AccommodationTypeSerializer(serializers.ModelSerializer):
                 setattr(instance.extra_item, key, value)
             instance.extra_item.save()
         return super().update(instance, validated_data)
+
+
+class TShirtTypeSerializer(serializers.ModelSerializer):
+    """
+    Dedicated admin endpoint: creates/updates the billable ExtraItem (nested)
+    together with the TShirtType extension (size/gender/color), so staff
+    never have to touch the generic /extra-items/ endpoint for this.
+    """
+    extra_item = ExtraItemSerializer()
+
+    class Meta:
+        model = TShirtType
+        fields = ['id', 'extra_item', 'size', 'gender', 'color']
+
+    def create(self, validated_data):
+        extra_item_data = validated_data.pop('extra_item')
+        extra_item = ExtraItem.objects.create(**extra_item_data)
+        return TShirtType.objects.create(extra_item=extra_item, **validated_data)
+
+    def update(self, instance, validated_data):
+        extra_item_data = validated_data.pop('extra_item', None)
+        if extra_item_data is not None:
+            for key, value in extra_item_data.items():
+                setattr(instance.extra_item, key, value)
+            instance.extra_item.save()
+        return super().update(instance, validated_data)
+
+
+class TShirtCollectionTShirtTypeSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(source='extra_item.name', read_only=True)
+
+    class Meta:
+        model = TShirtType
+        fields = ['id', 'name', 'size', 'gender', 'color']
+
+
+class TShirtCollectionSerializer(serializers.ModelSerializer):
+    """Admin list of who bought a t-shirt and whether they've collected it.
+    Only `collect` is writable — date_collect is managed here, set/cleared
+    to match, so there's no separate date picker to keep in sync by hand."""
+    user = serializers.SerializerMethodField()
+    tshirt = TShirtCollectionTShirtTypeSerializer(read_only=True)
+    contribution_status = serializers.CharField(source='contribution.status', read_only=True)
+
+    class Meta:
+        model = TShirtCollection
+        fields = ['id', 'user', 'tshirt', 'contribution_status', 'collect', 'date_collect']
+        read_only_fields = ['date_collect']
+
+    def get_user(self, obj):
+        user = obj.contribution.user
+        return {'id': user.id, 'first_name': user.first_name, 'last_name': user.last_name}
+
+    def update(self, instance, validated_data):
+        if 'collect' in validated_data:
+            instance.collect = validated_data['collect']
+            instance.date_collect = timezone.now() if instance.collect else None
+            instance.save(update_fields=['collect', 'date_collect'])
+        return instance
 
 
 class AccommodationRoomEventSerializer(serializers.ModelSerializer):
@@ -267,6 +336,33 @@ class AccommodationSelectionSerializer(serializers.Serializer):
         return attrs
 
 
+class TShirtSelectionSerializer(serializers.Serializer):
+    """What a student chooses to request a t-shirt extra item for a given
+    event — just which ExtraItem (size/gender/color variant); unlike
+    accommodation there's no room type or roommates to pick, since each
+    catalog entry already represents one specific t-shirt variant."""
+    event_id = serializers.PrimaryKeyRelatedField(queryset=Event.objects.all())
+    extra_item_id = serializers.PrimaryKeyRelatedField(queryset=ExtraItem.objects.all())
+
+    def validate(self, attrs):
+        event = attrs['event_id']
+        extra_item = attrs['extra_item_id']
+
+        if getattr(extra_item, 'tshirt_type', None) is None:
+            raise serializers.ValidationError({
+                'extra_item_id': 'This extra item is not a t-shirt.'
+            })
+        if not event.available_extra_items.filter(pk=extra_item.pk).exists():
+            raise serializers.ValidationError({
+                'extra_item_id': 'This t-shirt is not available for this event.'
+            })
+        if extra_item.expiration_date <= timezone.now():
+            raise serializers.ValidationError({
+                'extra_item_id': 'This t-shirt is no longer available (expired).'
+            })
+        return attrs
+
+
 class AcsiExtraItemUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = get_user_model()
@@ -379,6 +475,7 @@ class ContributionSerializer(serializers.ModelSerializer):
         contribution.events.set(events)
         contribution.discounts.set(discounts)
         contribution.extra_items.set(extra_items)
+        _create_tshirt_collections(contribution, extra_items)
         if contribution.membership:
             first_event = events[0] if events else None
             start_date, end_date = service._contribution_date_range(
@@ -414,6 +511,7 @@ class ContributionSerializer(serializers.ModelSerializer):
 
         if extra_items is not None:
             instance.extra_items.set(extra_items)
+            _create_tshirt_collections(instance, extra_items)
 
         if events is not None:
             old_events = set(instance.events.all())
@@ -891,9 +989,13 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
     # the chosen extra item (adds it to contribution.extra_items) and
     # assigns a room — see FreeFestivalContributionSerializer.create().
     accommodation = AccommodationSelectionSerializer(write_only=True, required=False)
+    # Optional — bills the chosen t-shirt extra item the same way
+    # accommodation does, plus a TShirtCollection tracking row (see
+    # FreeFestivalContributionSerializer.create()).
+    tshirt = TShirtSelectionSerializer(write_only=True, required=False)
 
     class Meta(UserContributionSerializer.Meta):
-        fields = UserContributionSerializer.Meta.fields + ['event_ids', 'accommodation']
+        fields = UserContributionSerializer.Meta.fields + ['event_ids', 'accommodation', 'tshirt']
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -961,6 +1063,7 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
         event = validated_data.pop('event_id', None)
         event_ids = validated_data.pop('event_ids', [])
         accommodation = validated_data.pop('accommodation', None)
+        tshirt = validated_data.pop('tshirt', None)
         membership = validated_data['membership']
         contribution = self._create_contribution_shell(validated_data, event)
 
@@ -1013,6 +1116,13 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                         extra_item=accommodation_extra_item, event=event, type=AccomodationRoomType.FRIENDS,
                     )
                     room.users.add(contribution.user, *accommodation.get('roommates', []))
+
+        if tshirt:
+            tshirt_extra_item = tshirt['extra_item_id']
+            contribution.extra_items.add(tshirt_extra_item)
+            _create_tshirt_collections(contribution, [tshirt_extra_item])
+
+        service.maybe_add_acsi_extra_item_for_free_festival(contribution, event)
 
         # The parent festival stays on contribution.events (same as every
         # other case) — that's what already_booked/get_booked_by and the

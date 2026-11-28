@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import status as http_status
 
-from booking.models import AccommodationType, ExtraItem
+from booking.models import AccommodationType, ExtraItem, TShirtType
 from event.models import Event, EventType, Location, Status, PartnerRole
 from membership.models import Membership, MembershipRule, MembershipType
 from utils.mock_event import make_event_payload, make_event_payloads
@@ -203,6 +203,7 @@ class TestEventStaffList:
             "multi_events", "free", "block_payment",
             "children_levels",
             "accommodation_assignment",
+            "required_acsi_extra_item",
             "memberships",
             "available_extra_items",
         }
@@ -870,6 +871,38 @@ class TestEventAvailableExtraItems:
         assert accommodation_type["occupants_per_room"] == 3
         assert accommodation_type["available_rooms"] == 2
         assert accommodation_type["location"]["id"] == location.pk
+
+    def test_available_extra_items_tshirt_type_is_null_for_a_plain_item(self, staff_client, world_data):
+        event = create_event()
+        extra_item = create_extra_item()
+        event.available_extra_items.add(extra_item)
+        response = staff_client.get(detail_url(event.pk))
+        assert response.data["available_extra_items"][0]["tshirt_type"] is None
+
+    def test_available_extra_items_includes_tshirt_type_details(self, staff_client, world_data):
+        extra_item = create_extra_item(name="Festival Tee", name_it="Maglietta", name_en="Festival Tee")
+        TShirtType.objects.create(extra_item=extra_item, size="M", gender="unisex", color="Black")
+        event = create_event()
+        event.available_extra_items.add(extra_item)
+        response = staff_client.get(detail_url(event.pk))
+        tshirt_type = response.data["available_extra_items"][0]["tshirt_type"]
+        assert tshirt_type["size"] == "M"
+        assert tshirt_type["gender"] == "unisex"
+        assert tshirt_type["color"] == "Black"
+
+    def test_staff_can_add_tshirt_extra_item_to_event(self, staff_client, world_data):
+        extra_item = create_extra_item(name="Festival Tee", name_it="Maglietta", name_en="Festival Tee")
+        TShirtType.objects.create(extra_item=extra_item, size="M", gender="unisex", color="Black")
+        event = create_event()
+
+        response = staff_client.patch(
+            detail_url(event.pk), {"available_extra_item_ids": [extra_item.pk]}, format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_200_OK
+        event.refresh_from_db()
+        assert list(event.available_extra_items.values_list("id", flat=True)) == [extra_item.pk]
+        assert response.data["available_extra_items"][0]["id"] == extra_item.pk
 
     def test_student_does_not_see_expired_extra_item(self, student_client, world_data):
         event = create_event(status=Status.PUBLISHED)

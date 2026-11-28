@@ -16,6 +16,7 @@ import { EventRegisterPage } from './pages/EventRegisterPage';
 import { FestivalManagePage } from './pages/FestivalManagePage';
 import { EventDescriptionEditorPage } from './pages/EventDescriptionEditorPage';
 import { EventDetailPage } from './pages/EventDetailPage';
+import { TermsAndConditions } from './pages/TermsAndConditions';
 
 export const router = createBrowserRouter([
   {
@@ -49,6 +50,10 @@ export const router = createBrowserRouter([
       {
         path: 'forgot-password',
         Component: ForgotPassword,
+      },
+      {
+        path: 'terms-and-conditions',
+        Component: TermsAndConditions,
       },
       {
         path: 'reset-password/:uid/:token',

@@ -5,7 +5,7 @@ from rest_framework import serializers
 from users.models import City
 from .models import EventType, Type, Location, Room, Style, Genre, ArtistType, Artist, Level, Event, Status, PartnerRole, EventDescription
 from membership.models import Membership
-from booking.models import AccommodationRoom, AccommodationType, ExtraItem
+from booking.models import AccommodationRoom, AccommodationType, ExtraItem, TShirtType
 
 
 class PartnerRoleSerializer(serializers.ModelSerializer):
@@ -296,6 +296,12 @@ class EventAccommodationTypeSerializer(serializers.ModelSerializer):
         fields = ["id", "location", "occupants_per_room", "available_rooms"]
 
 
+class EventTShirtTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TShirtType
+        fields = ["id", "size", "gender", "color"]
+
+
 class EventExtraItemSerializer(serializers.ModelSerializer):
     # A plain ExtraItem (e.g. ACSI Membership) has no AccommodationType —
     # the reverse one-to-one raises if accessed directly, so this mirrors
@@ -303,12 +309,13 @@ class EventExtraItemSerializer(serializers.ModelSerializer):
     # (see AccommodationRoom.save(), AccommodationRoomSerializer) instead
     # of relying on a nested serializer to swallow the missing relation.
     accommodation_type = serializers.SerializerMethodField()
+    tshirt_type = serializers.SerializerMethodField()
 
     class Meta:
         model = ExtraItem
         fields = [
             "id", "name", "name_it", "name_en", "value", "description", "description_en",
-            "description_en_it", "accommodation_type",
+            "description_en_it", "accommodation_type", "tshirt_type",
         ]
 
     def get_accommodation_type(self, obj):
@@ -316,6 +323,12 @@ class EventExtraItemSerializer(serializers.ModelSerializer):
         if accommodation_type is None:
             return None
         return EventAccommodationTypeSerializer(accommodation_type).data
+
+    def get_tshirt_type(self, obj):
+        tshirt_type = getattr(obj, "tshirt_type", None)
+        if tshirt_type is None:
+            return None
+        return EventTShirtTypeSerializer(tshirt_type).data
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -369,6 +382,7 @@ class EventSerializer(serializers.ModelSerializer):
     children_levels = serializers.SerializerMethodField()
     available_spot = serializers.SerializerMethodField()
     accommodation_assignment = serializers.SerializerMethodField()
+    required_acsi_extra_item = serializers.SerializerMethodField()
 
     class Meta:
         model = Event
@@ -398,6 +412,7 @@ class EventSerializer(serializers.ModelSerializer):
             "already_booked", "booked_by", "available_spot",
             "children_levels",
             "accommodation_assignment",
+            "required_acsi_extra_item",
         ]
 
     def get_memberships(self, obj):
@@ -503,6 +518,23 @@ class EventSerializer(serializers.ModelSerializer):
                 for u in room.users.all() if u.pk != request.user.pk
             ],
         }
+
+    def get_required_acsi_extra_item(self, obj):
+        # Lets the frontend show the ACSI membership up front, as a fixed
+        # (non-removable) line item, instead of only finding out it was
+        # billed after the booking is already submitted — see
+        # booking.service.maybe_add_acsi_extra_item_for_free_festival,
+        # which bills the same item at creation time.
+        request = self.context.get("request")
+        if not (request and request.user.is_authenticated):
+            return None
+        from booking import service
+        if not service.user_requires_acsi(request.user, obj):
+            return None
+        acsi_item = service.acsi_extra_item_for_event(obj)
+        if acsi_item is None:
+            return None
+        return EventExtraItemSerializer(acsi_item).data
 
     def get_already_booked(self, obj):
         request = self.context.get("request")
