@@ -72,7 +72,14 @@ function ScheduleClassCard({
   colors: Record<string, string> | undefined;
   onToggle: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const it = language === 'it';
+  // description shows on hover on desktop (plain title tooltip, below) and
+  // via an explicit tap-to-expand toggle on mobile (no hover there) — see
+  // the ChevronDown button below, which stopPropagation()s so tapping it
+  // doesn't also toggle this class's selection.
+  const description = (it ? ev.info_it : ev.info_en) || ev.info || '';
+  const [expanded, setExpanded] = useState(false);
   const tooltip = [
     ev.name,
     `${ev.start_date.slice(11, 16)}–${ev.end_date.slice(11, 16)}`,
@@ -81,6 +88,7 @@ function ScheduleClassCard({
     colors ? Object.entries(colors)
       .map(([role, color]) => `${role === 'default' ? t('festival.schedule.availability') : role}: ${color}`)
       .join(', ') : null,
+    description || null,
   ].filter(Boolean).join('\n');
 
   return (
@@ -99,6 +107,16 @@ function ScheduleClassCard({
       ) : isSelected && (
         <CheckCircle className="absolute top-1.5 right-1.5 size-3 text-white drop-shadow" />
       )}
+      {description && (
+        <button
+          type="button"
+          onClick={e => { e.stopPropagation(); setExpanded(v => !v); }}
+          className="md:hidden absolute top-1.5 right-6 text-white/80 hover:text-white"
+          aria-label={expanded ? t('festival.schedule.hideDetails') : t('festival.schedule.showDetails')}
+        >
+          <ChevronDown className={`size-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        </button>
+      )}
       <div className="font-medium truncate leading-tight pr-4">{ev.name}</div>
       <div className="opacity-90 text-[11px] mt-0.5">
         {ev.start_date.slice(11, 16)}–{ev.end_date.slice(11, 16)}
@@ -106,6 +124,11 @@ function ScheduleClassCard({
       </div>
       {ev.artists.length > 0 && (
         <div className="opacity-80 text-[11px] truncate">{ev.artists.map(a => a.full_name).join(', ')}</div>
+      )}
+      {description && expanded && (
+        <div className="md:hidden opacity-90 text-[11px] mt-1.5 pt-1.5 border-t border-white/25 whitespace-pre-line">
+          {description}
+        </div>
       )}
       {colors && Object.keys(colors).length > 0 && (
         <div className="flex items-center gap-1.5 mt-1 overflow-hidden">

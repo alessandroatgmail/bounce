@@ -194,7 +194,7 @@ class EventAdminListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = [
-            "id", "name", "status", "event_type_name", "start_date",
+            "id", "name", "name_it", "name_en", "status", "event_type_name", "start_date",
             "room", "artists", "capacity", "available_spot",
         ]
 
@@ -387,7 +387,7 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = [
-            "id", "name", "status",
+            "id", "name", "name_it", "name_en", "status",
             "event_type", "event_type_id",
             "type",
             "level", "level_id",
@@ -398,7 +398,7 @@ class EventSerializer(serializers.ModelSerializer):
             "genres", "genre_ids",
             "artists", "artist_ids",
             "events", "event_ids",
-            "info", "color",
+            "info", "info_it", "info_en", "color",
             "image", "effective_image",
             "accepted_roles", "accepted_role_ids",
             "memberships", "membership_ids",
@@ -648,9 +648,9 @@ class EventSimpleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = [
-            "id", "name", "start_date", "end_date", "color",
+            "id", "name", "name_it", "name_en", "start_date", "end_date", "color",
             "event_type", "level", "room", "styles", "artists",
-            "already_booked",
+            "already_booked", "info", "info_it", "info_en",
         ]
 
     def get_already_booked(self, obj):

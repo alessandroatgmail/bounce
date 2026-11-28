@@ -29,6 +29,8 @@ import { FestivalGrid } from './FestivalGrid';
 
 interface FestivalInfoData {
   name: string;
+  name_it: string;
+  name_en: string;
   status: string;
   accessType: string;
   levelId: string;
@@ -40,6 +42,8 @@ interface FestivalInfoData {
   duration: string;
   capacity: string;
   info: string;
+  info_it: string;
+  info_en: string;
   blockPayment: boolean;
   selectedArtists: { id: number; name: string }[];
   selectedGenres: { id: number; name: string }[];
@@ -53,9 +57,9 @@ interface DayConfig {
 }
 
 const EMPTY_INFO: FestivalInfoData = {
-  name: '', status: 'draft', accessType: 'members', levelId: '', roomId: '',
+  name: '', name_it: '', name_en: '', status: 'draft', accessType: 'members', levelId: '', roomId: '',
   startDate: '', startTime: '', endDate: '', endTime: '',
-  duration: '', capacity: '', info: '', blockPayment: false,
+  duration: '', capacity: '', info: '', info_it: '', info_en: '', blockPayment: false,
   selectedArtists: [], selectedGenres: [], selectedStyles: [], selectedExtraItems: [],
 };
 
@@ -128,6 +132,16 @@ function FestivalInfoStep({
         <div className="col-span-2 space-y-2">
           <Label htmlFor="f-name">Festival Name *</Label>
           <Input id="f-name" value={data.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Swing Summer Fest 2026" required />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="f-name-it">Festival Name (IT)</Label>
+          <Input id="f-name-it" value={data.name_it} onChange={e => set('name_it', e.target.value)} />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="f-name-en">Festival Name (EN)</Label>
+          <Input id="f-name-en" value={data.name_en} onChange={e => set('name_en', e.target.value)} />
         </div>
 
         <div className="space-y-2">
@@ -221,6 +235,16 @@ function FestivalInfoStep({
         <div className="col-span-2 space-y-2">
           <Label htmlFor="f-info">Info</Label>
           <Textarea id="f-info" value={data.info} onChange={e => set('info', e.target.value)} placeholder="Additional information about this festival…" rows={3} />
+        </div>
+
+        <div className="col-span-2 space-y-2">
+          <Label htmlFor="f-info-it">Info (IT)</Label>
+          <Textarea id="f-info-it" value={data.info_it} onChange={e => set('info_it', e.target.value)} placeholder="Additional information about this festival…" rows={3} />
+        </div>
+
+        <div className="col-span-2 space-y-2">
+          <Label htmlFor="f-info-en">Info (EN)</Label>
+          <Textarea id="f-info-en" value={data.info_en} onChange={e => set('info_en', e.target.value)} placeholder="Additional information about this festival…" rows={3} />
         </div>
 
         <div className="col-span-2 flex items-center gap-3">
@@ -421,6 +445,8 @@ function FestivalWizard({ onComplete, onCancel, onRefetch }: { onComplete: (fest
       // 1. Create the event
       const eventPayload: EventPayload = {
         name: infoData.name,
+        name_it: infoData.name_it,
+        name_en: infoData.name_en,
         status: infoData.status,
         event_type_id: festivalType.id,
         type: infoData.accessType,
@@ -435,6 +461,8 @@ function FestivalWizard({ onComplete, onCancel, onRefetch }: { onComplete: (fest
         style_ids: infoData.selectedStyles.map(s => s.id),
         available_extra_item_ids: infoData.selectedExtraItems.map(i => i.id),
         info: infoData.info || null,
+        info_it: infoData.info_it || null,
+        info_en: infoData.info_en || null,
         multi_events: true,
         block_payment: infoData.blockPayment,
       };
