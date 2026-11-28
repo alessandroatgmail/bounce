@@ -10,6 +10,8 @@ import { useFestivalDays, type FestivalDay, type FestivalRoom } from '../hooks/u
 import { useCommunicationsForUser } from '../hooks/useCommunicationsForUser';
 import type { Communication } from '../hooks/useCommunications';
 import { CommunicationConsentDialog } from '../components/CommunicationConsentDialog';
+import { RegistrationResultDialog } from '../components/RegistrationResultDialog';
+import type { FreeFestivalRegistrationResult } from '../lib/freeFestivalRegistration';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -635,6 +637,9 @@ export function FestivalSchedulePage() {
   const [declineAccommodation, setDeclineAccommodation] = useState(false);
   const [selectedTshirtExtraItemId, setSelectedTshirtExtraItemId] = useState<number | ''>('');
   const [registerStatus, setRegisterStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  // Set once registration succeeds — drives RegistrationResultDialog below
+  // (waiting/accepted/pay now), shown before navigating anywhere away.
+  const [registrationResult, setRegistrationResult] = useState<FreeFestivalRegistrationResult | null>(null);
   const [registerErrors, setRegisterErrors] = useState<string[]>([]);
   const { fetchFor: fetchCommunications } = useCommunicationsForUser(accessToken);
   const [consentOpen, setConsentOpen] = useState(false);
@@ -908,11 +913,45 @@ export function FestivalSchedulePage() {
       await saveConsents({
         accessToken,
         communicationIds: consentCommunicationIds,
-        contributionId: result.contributionId,
+        contributionId: result.contribution.id,
       });
     }
     setRegisterStatus('success');
+    // Navigation now happens from the result dialog's own buttons
+    // (handlePayLater/handlePayNow below), not immediately here — the
+    // student needs to see the waiting/accepted outcome first.
+    setRegistrationResult(result.contribution);
+  };
+
+  const handlePayLater = () => {
+    setRegistrationResult(null);
     navigate('/events');
+  };
+
+  const handlePayNow = () => {
+    if (!registrationResult || !festival) return;
+    const contribution = registrationResult;
+    setRegistrationResult(null);
+    navigate('/checkout', {
+      state: {
+        items: [{
+          id: contribution.id,
+          eventName: festival.name,
+          membershipName: contribution.membership?.name ?? '—',
+          payerEmail: contribution.user_email,
+          payerRole: contribution.role,
+          partnerEmail: null,
+          partnerRole: null,
+          amount: contribution.amount,
+          discounted_amount: contribution.discounted_amount,
+          remaining_amount: contribution.remaining_amount,
+          start_date: contribution.start_date,
+          end_date: contribution.end_date,
+          discounts: contribution.discounts,
+          extra_items: contribution.extra_items,
+        }],
+      },
+    });
   };
 
   if (loadingFestival || loadingDays) {
@@ -1157,6 +1196,15 @@ export function FestivalSchedulePage() {
           setConsentOpen(false);
           handleRegister([...extraItemConsentIds, ...consentCommunications.map(c => c.id)]);
         }}
+      />
+
+      <RegistrationResultDialog
+        open={!!registrationResult}
+        status={registrationResult?.status ?? null}
+        festivalName={festival.name}
+        onPayLater={handlePayLater}
+        onPayNow={handlePayNow}
+        t={t}
       />
     </div>
   );

@@ -1,4 +1,24 @@
 import type { AccommodationRoomType, EventSimple } from '../hooks/useEvents';
+import type { ExtraItem } from '../hooks/useUserMemberships';
+
+// What the booking API actually returns on success — just the fields the
+// post-registration result popup needs (status) plus everything
+// RegistrationResultDialog's "Pay now" needs to build a CheckoutItem
+// without a second round-trip (see FestivalSchedulePage.handlePayNow).
+export interface FreeFestivalRegistrationResult {
+  id: number;
+  status: string;
+  amount: string;
+  discounted_amount: string;
+  remaining_amount: string;
+  start_date: string | null;
+  end_date: string | null;
+  user_email: string;
+  membership: { id: number; name: string } | null;
+  role: string | null;
+  discounts: { id: number; name: string; name_ext: string | null }[];
+  extra_items: ExtraItem[];
+}
 
 // Split out of FestivalSchedulePage and loaded on demand (dynamic import)
 // from its handleRegister — this is only needed once, at the moment the
@@ -43,7 +63,7 @@ export async function submitFreeFestivalRegistration({
   accommodationRoomType: AccommodationRoomType | '';
   roommateEmails: string[];
   tshirtExtraItemId: number | '';
-}): Promise<{ ok: true; contributionId: number } | { ok: false; messages: string[] }> {
+}): Promise<{ ok: true; contribution: FreeFestivalRegistrationResult } | { ok: false; messages: string[] }> {
   const body: Record<string, unknown> = {
     event_id: festivalId,
     event_ids: selectedEvents.map(ev => {
@@ -89,7 +109,7 @@ export async function submitFreeFestivalRegistration({
     });
     if (res.ok) {
       const data = await res.json();
-      return { ok: true, contributionId: data.id };
+      return { ok: true, contribution: data as FreeFestivalRegistrationResult };
     }
 
     const data = await res.json().catch(() => ({}));
