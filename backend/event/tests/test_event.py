@@ -193,11 +193,11 @@ class TestEventStaffList:
         response = staff_client.get(LIST_URL)
         expected = {
             "already_booked",
-            "id", "name", "status",
+            "id", "name", "name_it", "name_en", "status",
             "event_type", "type", "level",
             "start_date", "end_date", "duration",
             "room", "capacity",
-            "styles", "genres", "artists", "events", "info", "color",
+            "styles", "genres", "artists", "events", "info", "info_it", "info_en", "color",
             "image", "effective_image", "booked_by", "available_spot",
             "accepted_roles", "warning_threshold", "extras", "payment_days",
             "multi_events", "free", "block_payment",
@@ -510,6 +510,102 @@ class TestEventNewFields:
         staff_client.patch(detail_url(event.pk), {"extras": 6}, format="json")
         event.refresh_from_db()
         assert event.extras == 6
+
+
+# ── name_it / name_en ─────────────────────────────────────────────────────────
+
+class TestEventLocalizedName:
+    """`name` is the legacy/fallback field — every event already in
+    production only has it set, in Italian. name_it/name_en are the new,
+    optional localized variants; the frontend falls back to `name` when
+    either one is blank, so neither requires a backfill."""
+
+    def test_name_it_and_name_en_default_to_blank(self, staff_client, world_data):
+        payload = make_event_payload()
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert response.data["name_it"] == ""
+        assert response.data["name_en"] == ""
+
+    def test_can_set_name_it_and_name_en_on_create(self, staff_client, world_data):
+        payload = make_event_payload(name_it="Festival Estivo", name_en="Summer Festival")
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert response.data["name_it"] == "Festival Estivo"
+        assert response.data["name_en"] == "Summer Festival"
+
+    def test_patch_name_it(self, staff_client, world_data):
+        event = create_event()
+        response = staff_client.patch(detail_url(event.pk), {"name_it": "Festival Estivo"}, format="json")
+        assert response.status_code == http_status.HTTP_200_OK
+        event.refresh_from_db()
+        assert event.name_it == "Festival Estivo"
+
+    def test_patch_name_en(self, staff_client, world_data):
+        event = create_event()
+        response = staff_client.patch(detail_url(event.pk), {"name_en": "Summer Festival"}, format="json")
+        assert response.status_code == http_status.HTTP_200_OK
+        event.refresh_from_db()
+        assert event.name_en == "Summer Festival"
+
+    def test_existing_event_has_blank_localized_names(self, staff_client, world_data):
+        event = create_event()
+        response = staff_client.get(detail_url(event.pk))
+        assert response.data["name_it"] == ""
+        assert response.data["name_en"] == ""
+        assert response.data["name"] == event.name
+
+
+# ── info_it / info_en ──────────────────────────────────────────────────────────
+
+class TestEventLocalizedInfo:
+    """Same fallback pattern as name/name_it/name_en, but nullable (unlike
+    name_it/name_en) — info/info_it/info_en are all optional free text, so
+    there's no empty-string default to fall back on; None means unset."""
+
+    def test_info_it_and_info_en_default_to_null(self, staff_client, world_data):
+        payload = make_event_payload()
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert response.data["info_it"] is None
+        assert response.data["info_en"] is None
+
+    def test_can_set_info_it_and_info_en_on_create(self, staff_client, world_data):
+        payload = make_event_payload(info_it="Festival estivo di danza", info_en="Summer dance festival")
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert response.data["info_it"] == "Festival estivo di danza"
+        assert response.data["info_en"] == "Summer dance festival"
+
+    def test_patch_info_it(self, staff_client, world_data):
+        event = create_event()
+        response = staff_client.patch(detail_url(event.pk), {"info_it": "Festival estivo di danza"}, format="json")
+        assert response.status_code == http_status.HTTP_200_OK
+        event.refresh_from_db()
+        assert event.info_it == "Festival estivo di danza"
+
+    def test_patch_info_en(self, staff_client, world_data):
+        event = create_event()
+        response = staff_client.patch(detail_url(event.pk), {"info_en": "Summer dance festival"}, format="json")
+        assert response.status_code == http_status.HTTP_200_OK
+        event.refresh_from_db()
+        assert event.info_en == "Summer dance festival"
+
+    def test_patch_info_it_to_null(self, staff_client, world_data):
+        event = create_event()
+        event.info_it = "Festival estivo di danza"
+        event.save()
+        response = staff_client.patch(detail_url(event.pk), {"info_it": None}, format="json")
+        assert response.status_code == http_status.HTTP_200_OK
+        event.refresh_from_db()
+        assert event.info_it is None
+
+    def test_existing_event_has_null_localized_info(self, staff_client, world_data):
+        event = create_event()
+        response = staff_client.get(detail_url(event.pk))
+        assert response.data["info_it"] is None
+        assert response.data["info_en"] is None
+        assert response.data["info"] == event.info
 
 
 # ── memberships ───────────────────────────────────────────────────────────────
