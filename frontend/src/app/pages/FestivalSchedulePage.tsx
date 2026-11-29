@@ -1,7 +1,7 @@
 import { Fragment, lazy, Suspense, useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { ArrowLeft, ChevronDown, ChevronUp, Loader2, CheckCircle, AlertCircle, Lock } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, Loader2, CheckCircle, AlertCircle, Lock, Info } from 'lucide-react';
 import { apiUrl, authFetch } from '../../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -23,7 +23,6 @@ import {
 } from '../components/ui/alert-dialog';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion';
 import { Button } from '../components/ui/button';
-import { Checkbox } from '../components/ui/checkbox';
 import { Label } from '../components/ui/label';
 import { PartnerEmailInput, partnerEmailUnresolved } from '../components/PartnerEmailInput';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -37,6 +36,11 @@ const FestivalExtraSteps = lazy(() => import('../components/FestivalExtraSteps')
 // Sentinel role value meaning "let me pick a role for each class
 // individually" instead of one role applied to every selection.
 const FLEXIBLE_ROLE = '__flexible__';
+
+// Whether (and how) a partner applies across the classes a student picks:
+// no partner at all, one partner shared by every class, or a separate one
+// chosen per class.
+type PartnerChoice = 'solo' | 'shared' | 'per_event';
 
 function formatDate(dateStr: string, opts: Intl.DateTimeFormatOptions, locale = 'en-GB') {
   const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
@@ -300,7 +304,8 @@ function RegistrationPanel({
   perEventRoleIds,
   onPerEventRoleChange,
   sharedPartner,
-  onSharedPartnerChange,
+  partnerChoice,
+  onPartnerChoiceChange,
   partnerEmail,
   onPartnerEmailChange,
   partnerId,
@@ -321,8 +326,11 @@ function RegistrationPanel({
   selectedEvents: EventSimple[];
   perEventRoleIds: Record<number, string>;
   onPerEventRoleChange: (eventId: number, roleId: string) => void;
+  // Derived at the parent from partnerChoice (!== 'per_event') — kept as
+  // its own prop since it's what detailRows/submission already key off.
   sharedPartner: boolean;
-  onSharedPartnerChange: (v: boolean) => void;
+  partnerChoice: PartnerChoice;
+  onPartnerChoiceChange: (choice: PartnerChoice) => void;
   partnerEmail: string;
   onPartnerEmailChange: (v: string) => void;
   partnerId: number | null;
@@ -380,10 +388,22 @@ function RegistrationPanel({
     || (!ev.already_booked && ((isFlexible && eventHasRoles(ev)) || (hasRoles && !sharedPartner))),
   );
 
+  // Blocks the Continue button outright rather than only catching it on
+  // click (see handleContinue below, which still runs this same check —
+  // kept as a defensive fallback and to populate the per-event error rows)
+  // — covers both the shared/single partner input and the per-class ones.
+  const hasUnresolvedPartnerEmail = selectedEvents.some(ev => {
+    if (ev.already_booked) return false;
+    const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
+    const id = sharedPartner ? partnerId : (perEventPartnerIds[ev.id] ?? null);
+    return partnerEmailUnresolved(email, id);
+  });
+
   const canRegister =
     (!hasMemberships || !!selectedMembershipId) &&
     roleSatisfied &&
-    hasSelectedAll;
+    hasSelectedAll &&
+    !hasUnresolvedPartnerEmail;
 
   // Only a client-side pre-check here — the actual submission now happens
   // from the recap step (see FestivalSchedulePage's own handleRegister),
@@ -478,18 +498,42 @@ function RegistrationPanel({
         </p>
       )}
       {hasRoles && (
-        <div className="space-y-2 pt-1 border-t mt-2">
-          <div className="flex items-center gap-2 pt-2">
-            <Checkbox
-              id="free-festival-shared-partner"
-              checked={sharedPartner}
-              onCheckedChange={v => onSharedPartnerChange(v === true)}
-            />
-            <Label htmlFor="free-festival-shared-partner" className="cursor-pointer font-normal text-sm">
-              {t('festival.registration.samePartnerForAll')}
-            </Label>
+        <div className="space-y-2 pt-2 border-t mt-2">
+          <p className="text-sm font-medium text-[#2b2b2b]">{t('festival.registration.partnerQuestion')}</p>
+          <div className="flex flex-col gap-1.5 md:flex-row">
+            {([
+              ['solo', 'festival.registration.partnerSolo', 'festival.registration.partnerSoloDesc'],
+              ['shared', 'festival.registration.partnerShared', 'festival.registration.partnerSharedDesc'],
+              ['per_event', 'festival.registration.partnerPerEvent', 'festival.registration.partnerPerEventDesc'],
+            ] as [PartnerChoice, string, string][]).map(([choice, titleKey, descKey]) => (
+              <label
+                key={choice}
+                className={[
+                  'flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer transition-colors md:flex-1',
+                  partnerChoice === choice ? 'border-[#2b2b2b] bg-[#2b2b2b]/5' : 'border-gray-200 hover:bg-gray-50',
+                ].join(' ')}
+              >
+                <input
+                  type="radio"
+                  name="free-festival-partner-choice"
+                  className="mt-0.5"
+                  checked={partnerChoice === choice}
+                  onChange={() => onPartnerChoiceChange(choice)}
+                />
+                <span>
+                  <span className="block text-sm font-medium text-[#2b2b2b]">{t(titleKey)}</span>
+                  <span className="block text-xs text-gray-500">{t(descKey)}</span>
+                </span>
+              </label>
+            ))}
           </div>
-          {sharedPartner && (
+          {partnerChoice !== 'solo' && (
+            <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
+              <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
+              <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
+            </div>
+          )}
+          {partnerChoice === 'shared' && (
             <div className="max-w-sm">
               <PartnerEmailInput
                 value={partnerEmail}
@@ -497,6 +541,7 @@ function RegistrationPanel({
                 onResolved={onPartnerIdResolved}
                 accessToken={accessToken}
                 language={language}
+                eventId={festival.id}
               />
             </div>
           )}
@@ -543,6 +588,7 @@ function RegistrationPanel({
                           onResolved={id => onPerEventPartnerIdResolved(ev.id, id)}
                           accessToken={accessToken}
                           language={language}
+                          eventId={ev.id}
                         />
                       </div>
                     )}
@@ -704,13 +750,24 @@ export function FestivalSchedulePage() {
   const [selectedEventIds, setSelectedEventIds] = useState<Set<number>>(new Set());
   // Per-class role, only used when selectedRoleId === FLEXIBLE_ROLE.
   const [perEventRoleIds, setPerEventRoleIds] = useState<Record<number, string>>({});
-  // Partner: either one partner shared across every chosen event, or one
-  // per event — mirrors the role/flexible-role split above.
-  const [sharedPartner, setSharedPartner] = useState(true);
+  // Partner: no partner at all, one shared across every chosen event, or
+  // one per event — mirrors the role/flexible-role split above.
+  const [partnerChoice, setPartnerChoice] = useState<PartnerChoice>('shared');
+  const sharedPartner = partnerChoice !== 'per_event';
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerId, setPartnerId] = useState<number | null>(null);
   const [perEventPartnerEmails, setPerEventPartnerEmails] = useState<Record<number, string>>({});
   const [perEventPartnerIds, setPerEventPartnerIds] = useState<Record<number, number | null>>({});
+
+  const handlePartnerChoiceChange = (choice: PartnerChoice) => {
+    setPartnerChoice(choice);
+    if (choice === 'solo') {
+      // Nothing to show while solo, and nothing left over to resubmit if
+      // the student picked solo after already typing a shared partner.
+      setPartnerEmail('');
+      setPartnerId(null);
+    }
+  };
 
   // Open first day once loaded
   useEffect(() => {
@@ -1063,7 +1120,8 @@ export function FestivalSchedulePage() {
             perEventRoleIds={perEventRoleIds}
             onPerEventRoleChange={handlePerEventRoleChange}
             sharedPartner={sharedPartner}
-            onSharedPartnerChange={setSharedPartner}
+            partnerChoice={partnerChoice}
+            onPartnerChoiceChange={handlePartnerChoiceChange}
             partnerEmail={partnerEmail}
             onPartnerEmailChange={setPartnerEmail}
             partnerId={partnerId}

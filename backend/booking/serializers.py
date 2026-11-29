@@ -319,6 +319,21 @@ class AccommodationSelectionSerializer(serializers.Serializer):
                 raise serializers.ValidationError({
                     'roommate_emails': 'You must list your roommates for a friends room.'
                 })
+            # self.context is {} (not missing "request") for the standalone
+            # unit tests in test_accommodation_selection.py that instantiate
+            # this serializer directly with no context — current_user stays
+            # None there, so the self-roommate check below is simply never
+            # exercised rather than raising a KeyError.
+            request = self.context.get('request')
+            current_user = getattr(request, 'user', None) if request else None
+            # A roommate already seated in the SAME room the booker is
+            # already in too (seated there earlier by someone else's
+            # registration — see create()) is just confirming that
+            # existing room, not a conflict — only a DIFFERENT room
+            # blocks. Same lookup create() uses to decide join-vs-create.
+            existing_room = AccommodationRoom.objects.filter(
+                extra_item=extra_item, event=event, type=AccomodationRoomType.FRIENDS, users=current_user,
+            ).first() if current_user else None
             roommates = []
             for email in roommate_emails:
                 roommate = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
@@ -326,7 +341,26 @@ class AccommodationSelectionSerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'roommate_emails': f'No active account is registered with the email "{email}".'
                     })
+                if current_user and roommate == current_user:
+                    raise serializers.ValidationError({
+                        'roommate_emails': "you can't list yourself as a roommate"
+                    })
+                roommate_rooms = AccommodationRoom.objects.filter(event=event, users=roommate)
+                if existing_room:
+                    roommate_rooms = roommate_rooms.exclude(pk=existing_room.pk)
+                if roommate_rooms.exists():
+                    raise serializers.ValidationError({
+                        'roommate_emails': f'"{email}" is already assigned to a room for this event.'
+                    })
                 roommates.append(roommate)
+            occupants_per_room = extra_item.accommodation_type.occupants_per_room
+            if len(roommates) + 1 > occupants_per_room:
+                raise serializers.ValidationError({
+                    'roommate_emails': (
+                        f'This room fits {occupants_per_room} people (including you) '
+                        f'— you listed {len(roommates) + 1}.'
+                    )
+                })
             attrs['roommates'] = roommates
         elif roommate_emails:
             raise serializers.ValidationError({
@@ -606,6 +640,10 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
                     'partner_email': 'No active account is registered with this email.'
                 })
             attrs['partner_id'] = partner
+        if partner and partner == self.context["request"].user:
+            raise serializers.ValidationError({
+                'partner_id': "you can't add yourself as partner"
+            })
         # Each entry only needs its own event_id/partner_id to check this —
         # doing it here (rather than once over the whole event_ids list)
         # means DRF's list serializer validates every entry independently
@@ -1060,171 +1098,191 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
         return attrs
 
     def create(self, validated_data):
-        event = validated_data.pop('event_id', None)
-        event_ids = validated_data.pop('event_ids', [])
-        accommodation = validated_data.pop('accommodation', None)
-        tshirt = validated_data.pop('tshirt', None)
-        membership = validated_data['membership']
-        contribution = self._create_contribution_shell(validated_data, event)
+        # All-or-nothing: a failure anywhere in here (e.g. the notification
+        # dispatch at the very end) must not leave a Contribution/Booking
+        # behind from the writes earlier in this same call — see the
+        # kombu/redis VersionMismatch incident this guards against.
+        with transaction.atomic():
+            event = validated_data.pop('event_id', None)
+            event_ids = validated_data.pop('event_ids', [])
+            accommodation = validated_data.pop('accommodation', None)
+            tshirt = validated_data.pop('tshirt', None)
+            membership = validated_data['membership']
+            contribution = self._create_contribution_shell(validated_data, event)
 
-        if accommodation:
-            accommodation_extra_item = accommodation['extra_item_id']
-            contribution.extra_items.add(accommodation_extra_item)
-            occupants_per_room = accommodation_extra_item.accommodation_type.occupants_per_room
-            # Single-occupancy (e.g. "Singola") has no one to share the
-            # room with, so it's unambiguous who goes in it — handle that
-            # simple case immediately.
-            if occupants_per_room == 1:
-                room = AccommodationRoom.objects.create(extra_item=accommodation_extra_item, event=event)
-                room.users.add(contribution.user)
-            elif accommodation['type'] in (
-                AccomodationRoomType.MIXED, AccomodationRoomType.MALE, AccomodationRoomType.FEMALE,
-            ):
-                # Join any existing room of this same type for this
-                # extra_item/event that still has a free bed; only create a
-                # new one (still capped by the type's available_rooms, same
-                # as the admin-created path) when every existing one is
-                # full or none exist yet. A "friends" room still only
-                # bills the item above — matching those occupants together
-                # stays a manual admin step.
-                room_type = accommodation['type']
-                room = (
-                    AccommodationRoom.objects
-                    .filter(extra_item=accommodation_extra_item, event=event, type=room_type)
-                    .annotate(occupant_count=Count('users'))
-                    .filter(occupant_count__lt=occupants_per_room)
-                    .order_by('id')
-                    .first()
+            if accommodation:
+                accommodation_extra_item = accommodation['extra_item_id']
+                contribution.extra_items.add(accommodation_extra_item)
+                occupants_per_room = accommodation_extra_item.accommodation_type.occupants_per_room
+                # Single-occupancy (e.g. "Singola") has no one to share the
+                # room with, so it's unambiguous who goes in it — handle that
+                # simple case immediately.
+                if occupants_per_room == 1:
+                    room = AccommodationRoom.objects.create(extra_item=accommodation_extra_item, event=event)
+                    room.users.add(contribution.user)
+                elif accommodation['type'] in (
+                    AccomodationRoomType.MIXED, AccomodationRoomType.MALE, AccomodationRoomType.FEMALE,
+                ):
+                    # Join any existing room of this same type for this
+                    # extra_item/event that still has a free bed; only create a
+                    # new one (still capped by the type's available_rooms, same
+                    # as the admin-created path) when every existing one is
+                    # full or none exist yet. A "friends" room still only
+                    # bills the item above — matching those occupants together
+                    # stays a manual admin step.
+                    room_type = accommodation['type']
+                    room = (
+                        AccommodationRoom.objects
+                        .filter(extra_item=accommodation_extra_item, event=event, type=room_type)
+                        .annotate(occupant_count=Count('users'))
+                        .filter(occupant_count__lt=occupants_per_room)
+                        .order_by('id')
+                        .first()
+                    )
+                    if room is None:
+                        room = AccommodationRoom.objects.create(
+                            extra_item=accommodation_extra_item, event=event, type=room_type,
+                        )
+                    room.users.add(contribution.user)
+                elif accommodation['type'] == AccomodationRoomType.FRIENDS:
+                    # A roommate listed by someone else's earlier "friends"
+                    # registration is already seated here (see the elif branch
+                    # below from their point of view) — joining that same
+                    # room, never a second one, is what validate() already
+                    # checked availability for.
+                    existing_room = AccommodationRoom.objects.filter(
+                        extra_item=accommodation_extra_item, event=event,
+                        type=AccomodationRoomType.FRIENDS, users=contribution.user,
+                    ).first()
+                    if existing_room is None:
+                        room = AccommodationRoom.objects.create(
+                            extra_item=accommodation_extra_item, event=event, type=AccomodationRoomType.FRIENDS,
+                        )
+                        room.users.add(contribution.user, *accommodation.get('roommates', []))
+
+            if tshirt:
+                tshirt_extra_item = tshirt['extra_item_id']
+                contribution.extra_items.add(tshirt_extra_item)
+                _create_tshirt_collections(contribution, [tshirt_extra_item])
+
+            service.maybe_add_acsi_extra_item_for_free_festival(contribution, event)
+
+            # The parent festival stays on contribution.events (same as every
+            # other case) — that's what already_booked/get_booked_by and the
+            # frontend's "my bookings" match against on the festival's own
+            # card — alongside the chosen children and fix_events, each
+            # getting its own Booking with its own role.
+            fix_events = list(membership.fix_events.all()) if membership else []
+            chosen_events = [entry['event_id'] for entry in event_ids]
+            contribution.events.add(event, *chosen_events, *fix_events)
+            # One Contribution covers every chosen event, so even a single
+            # full class puts the whole registration on the waiting list, not
+            # just that class — but Booking.status is per class, so only the
+            # actually-full one(s) are flagged there.
+            waiting_events = service._free_festival_waiting_events(chosen_events)
+            waiting_event_ids = {waiting_event.id for waiting_event in waiting_events}
+            contribution.status = ContributionStatus.WAITING if waiting_events else ContributionStatus.ACCEPTED
+            contribution.save()
+            partner_events: dict = {}
+            for entry in event_ids:
+                child_event = entry['event_id']
+                role = entry.get('role_id')
+                partner = entry.get('partner_id')
+                booking_status = (
+                    BookingStatus.WAITING if child_event.id in waiting_event_ids else BookingStatus.ACCEPTED
                 )
-                if room is None:
-                    room = AccommodationRoom.objects.create(
-                        extra_item=accommodation_extra_item, event=event, type=room_type,
-                    )
-                room.users.add(contribution.user)
-            elif accommodation['type'] == AccomodationRoomType.FRIENDS:
-                # A roommate listed by someone else's earlier "friends"
-                # registration is already seated here (see the elif branch
-                # below from their point of view) — joining that same
-                # room, never a second one, is what validate() already
-                # checked availability for.
-                existing_room = AccommodationRoom.objects.filter(
-                    extra_item=accommodation_extra_item, event=event,
-                    type=AccomodationRoomType.FRIENDS, users=contribution.user,
-                ).first()
-                if existing_room is None:
-                    room = AccommodationRoom.objects.create(
-                        extra_item=accommodation_extra_item, event=event, type=AccomodationRoomType.FRIENDS,
-                    )
-                    room.users.add(contribution.user, *accommodation.get('roommates', []))
-
-        if tshirt:
-            tshirt_extra_item = tshirt['extra_item_id']
-            contribution.extra_items.add(tshirt_extra_item)
-            _create_tshirt_collections(contribution, [tshirt_extra_item])
-
-        service.maybe_add_acsi_extra_item_for_free_festival(contribution, event)
-
-        # The parent festival stays on contribution.events (same as every
-        # other case) — that's what already_booked/get_booked_by and the
-        # frontend's "my bookings" match against on the festival's own
-        # card — alongside the chosen children and fix_events, each
-        # getting its own Booking with its own role.
-        fix_events = list(membership.fix_events.all()) if membership else []
-        chosen_events = [entry['event_id'] for entry in event_ids]
-        contribution.events.add(event, *chosen_events, *fix_events)
-        # One Contribution covers every chosen event, so even a single
-        # full class puts the whole registration on the waiting list, not
-        # just that class — but Booking.status is per class, so only the
-        # actually-full one(s) are flagged there.
-        waiting_events = service._free_festival_waiting_events(chosen_events)
-        waiting_event_ids = {waiting_event.id for waiting_event in waiting_events}
-        contribution.status = ContributionStatus.WAITING if waiting_events else ContributionStatus.ACCEPTED
-        contribution.save()
-        partner_events: dict = {}
-        for entry in event_ids:
-            child_event = entry['event_id']
-            role = entry.get('role_id')
-            partner = entry.get('partner_id')
-            booking_status = (
-                BookingStatus.WAITING if child_event.id in waiting_event_ids else BookingStatus.ACCEPTED
-            )
-            # The partner isn't being charged — just paired on this one
-            # child event, mutually, the same way book_events_for_contribution
-            # pairs two regular bookings: each side's role/partner_role
-            # points at the other's. Only computable when both a role and a
-            # partner were actually given (a binary role set is assumed,
-            # same as everywhere else in this codebase).
-            partner_role = (
-                child_event.event_type.partner_roles.exclude(pk=role.pk).first()
-                if role and partner else None
-            )
-            student_booking, student_created = Booking.objects.get_or_create(
-                user=contribution.user,
-                event=child_event,
-                defaults={
-                    "role": role,
-                    "partner": partner,
-                    "partner_role": partner_role,
-                    "contribution": contribution,
-                    "status": booking_status,
-                    "couple": bool(partner),
-                },
-            )
-            if not student_created:
-                # A stray Booking for this (user, event) pair can already
-                # exist outside this contribution (e.g. left over from an
-                # earlier registration, or because this user was paired in
-                # as someone else's partner) — get_or_create's defaults
-                # are silently ignored in that case, so the role/partner
-                # this registration asked for has to be applied explicitly
-                # too. But never clobber a role/partner this booking
-                # already has — e.g. a partner who already holds "Follower"
-                # from an earlier pairing must not have it overwritten
-                # just because their own later registration resubmits
-                # this same class with a different role_id (mirrors the
-                # same guard on partner_booking below).
-                student_booking.contribution = contribution
-                student_booking.status = booking_status
-                if role and student_booking.role_id is None:
-                    student_booking.role = role
-                if partner and student_booking.partner_id is None:
-                    student_booking.partner = partner
-                    student_booking.partner_role = partner_role
-                    student_booking.couple = True
-                student_booking.save()
-            if partner:
-                # The partner may already hold their own, unpaired booking
-                # for this event (validated as compatible in
-                # FreeFestivalEventEntrySerializer.validate()) — merge into
-                # it rather than leaving it untouched, which is what
-                # get_or_create's defaults would otherwise do.
-                partner_booking, partner_created = Booking.objects.get_or_create(
-                    user=partner,
+                # The partner isn't being charged — just paired on this one
+                # child event, mutually, the same way book_events_for_contribution
+                # pairs two regular bookings: each side's role/partner_role
+                # points at the other's. Only computable when both a role and a
+                # partner were actually given (a binary role set is assumed,
+                # same as everywhere else in this codebase).
+                partner_role = (
+                    child_event.event_type.partner_roles.exclude(pk=role.pk).first()
+                    if role and partner else None
+                )
+                student_booking, student_created = Booking.objects.get_or_create(
+                    user=contribution.user,
                     event=child_event,
                     defaults={
-                        "role": partner_role,
-                        "partner": contribution.user,
-                        "partner_role": role,
+                        "role": role,
+                        "partner": partner,
+                        "partner_role": partner_role,
+                        "contribution": contribution,
                         "status": booking_status,
-                        "couple": True,
+                        "couple": bool(partner),
                     },
                 )
-                if not partner_created:
-                    partner_booking.partner = contribution.user
-                    partner_booking.partner_role = role
-                    partner_booking.couple = True
-                    if partner_booking.role_id is None and partner_role:
-                        partner_booking.role = partner_role
-                    partner_booking.save()
-                partner_events.setdefault(partner, []).append((child_event, partner_role))
-        for fix_event in fix_events:
+                if not student_created:
+                    # A stray Booking for this (user, event) pair can already
+                    # exist outside this contribution (e.g. left over from an
+                    # earlier registration, or because this user was paired in
+                    # as someone else's partner) — get_or_create's defaults
+                    # are silently ignored in that case, so the role/partner
+                    # this registration asked for has to be applied explicitly
+                    # too. But never clobber a role/partner this booking
+                    # already has — e.g. a partner who already holds "Follower"
+                    # from an earlier pairing must not have it overwritten
+                    # just because their own later registration resubmits
+                    # this same class with a different role_id (mirrors the
+                    # same guard on partner_booking below).
+                    student_booking.contribution = contribution
+                    student_booking.status = booking_status
+                    if role and student_booking.role_id is None:
+                        student_booking.role = role
+                    if partner and student_booking.partner_id is None:
+                        student_booking.partner = partner
+                        student_booking.partner_role = partner_role
+                        student_booking.couple = True
+                    student_booking.save()
+                if partner:
+                    # The partner may already hold their own, unpaired booking
+                    # for this event (validated as compatible in
+                    # FreeFestivalEventEntrySerializer.validate()) — merge into
+                    # it rather than leaving it untouched, which is what
+                    # get_or_create's defaults would otherwise do.
+                    partner_booking, partner_created = Booking.objects.get_or_create(
+                        user=partner,
+                        event=child_event,
+                        defaults={
+                            "role": partner_role,
+                            "partner": contribution.user,
+                            "partner_role": role,
+                            "status": booking_status,
+                            "couple": True,
+                        },
+                    )
+                    if not partner_created:
+                        partner_booking.partner = contribution.user
+                        partner_booking.partner_role = role
+                        partner_booking.couple = True
+                        if partner_booking.role_id is None and partner_role:
+                            partner_booking.role = partner_role
+                        partner_booking.save()
+                    partner_events.setdefault(partner, []).append((child_event, partner_role))
+            for fix_event in fix_events:
+                Booking.objects.get_or_create(
+                    user=contribution.user,
+                    event=fix_event,
+                    defaults={"contribution": contribution},
+                )
+            # Unlike the fixed-choice path (book_events_for_contribution
+            # always books the parent, regardless of level), nothing else
+            # here creates a Booking for the festival/parent event itself
+            # — needed for check-in at the festival entrance (not a
+            # specific class) and for the partner-availability check on
+            # /api/auth/check-email/, both of which key off a Booking
+            # existing on the parent event id.
             Booking.objects.get_or_create(
                 user=contribution.user,
-                event=fix_event,
-                defaults={"contribution": contribution},
+                event=event,
+                defaults={
+                    "contribution": contribution,
+                    "status": BookingStatus.WAITING if waiting_events else BookingStatus.ACCEPTED,
+                },
             )
-        if partner_events:
-            service._notify_free_festival_partners(contribution.user, partner_events)
-        if waiting_events:
-            service._notify_free_festival_waiting_list(contribution, waiting_events)
-        return contribution
+            if partner_events:
+                service._notify_free_festival_partners(contribution.user, partner_events)
+            if waiting_events:
+                service._notify_free_festival_waiting_list(contribution, waiting_events)
+            return contribution

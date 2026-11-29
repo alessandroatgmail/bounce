@@ -19,6 +19,7 @@ export function PartnerEmailInput({
   accessToken,
   language,
   inputClassName = '',
+  eventId,
 }: {
   value: string;
   onChange: (email: string) => void;
@@ -26,6 +27,11 @@ export function PartnerEmailInput({
   accessToken: string | null;
   language: string;
   inputClassName?: string;
+  // Excludes a candidate already booked for this event (or, for a
+  // festival, any of its children) — pass the parent/festival id when no
+  // single child is pinned down yet (e.g. "same partner for every
+  // class"), or the specific child when there is one.
+  eventId?: number;
 }) {
   const it = language === 'it';
   const [status, setStatus] = useState<'idle' | 'checking' | 'found' | 'not_found'>('idle');
@@ -44,7 +50,9 @@ export function PartnerEmailInput({
     onResolved(null);
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/auth/check-email/?email=${encodeURIComponent(email)}`, {
+        const params = new URLSearchParams({ email });
+        if (eventId) params.set('event_id', String(eventId));
+        const res = await fetch(`/api/auth/check-email/?${params}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         if (res.ok) {
@@ -63,7 +71,7 @@ export function PartnerEmailInput({
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, accessToken]);
+  }, [value, accessToken, eventId]);
 
   return (
     <div>
