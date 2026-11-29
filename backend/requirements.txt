@@ -17,6 +17,11 @@ django-environ==0.11.2
 
 # Async task queue
 celery==5.4.0
+# Pinned explicitly (not just a transitive dep of celery) — 5.7.0 hard-requires
+# redis-py>=6.1.0 for its Redis transport, which broke send_email.delay() calls
+# against our pinned redis==5.0.8. Pin here instead of bumping redis, so a
+# future celery-only requirements change can't silently drag kombu forward again.
+kombu==5.6.2
 
 # Celery result backend / broker
 redis==5.0.8

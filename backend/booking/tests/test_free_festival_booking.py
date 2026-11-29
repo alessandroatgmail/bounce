@@ -237,6 +237,82 @@ class TestFreeFestivalFixEvents:
         assert Contribution.objects.count() == 0
 
 
+class TestFreeFestivalParentBooking:
+    """Unlike the per-child Bookings, nothing used to create a Booking row
+    for the festival/parent event itself in this flow (case 3's
+    book_events_for_contribution always does, since every registrant lands
+    on the parent regardless of level — see book_events_for_contribution
+    in utils.py). Case 4 needs one too: check-in (scanning at the festival
+    entrance, not a specific class) and the partner-availability check on
+    /api/auth/check-email/ both key off a Booking existing on the parent
+    event id."""
+
+    def test_booking_created_for_the_parent_festival_event(self, student_client, student_user, world_data):
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(children[0]), entry(children[1])],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        contribution = Contribution.objects.get(pk=response.data["id"])
+        parent_booking = Booking.objects.get(user=student_user, event=festival)
+        assert parent_booking.contribution_id == contribution.id
+
+    def test_parent_booking_is_waiting_when_a_chosen_class_is_full(
+        self, student_client, student_user, partner_client, world_data,
+    ):
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+        children[0].capacity = 1
+        children[0].save()
+        other_membership = make_membership(max_events=1)
+        setup_response = partner_client.post(
+            "/api/booking/my-memberships/",
+            {"membership_id": other_membership.pk, "event_id": children[0].id},
+            format="json",
+        )
+        assert setup_response.status_code == http_status.HTTP_201_CREATED
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(children[0]), entry(children[1])],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        parent_booking = Booking.objects.get(user=student_user, event=festival)
+        assert parent_booking.status == "waiting"
+
+    def test_parent_booking_is_not_duplicated_on_resubmission(
+        self, student_client, student_user, world_data,
+    ):
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m, n_children=1)
+        Booking.objects.create(user=student_user, event=festival)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(children[0])],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert Booking.objects.filter(user=student_user, event=festival).count() == 1
+
+
 # ── Partner is per-child, not shared across the whole registration ───────────
 
 class TestFreeFestivalPerEventPartner:
@@ -944,6 +1020,54 @@ class TestFreeFestivalInvalidPartnerEmail:
         assert Contribution.objects.count() == 0
 
 
+class TestFreeFestivalSelfPartner:
+    """Mirrors UserContributionSerializer.validate_partner_id's "you can't
+    add yourself as partner" guard — FreeFestivalEventEntrySerializer is a
+    separate serializer with its own partner_id/partner_email fields, so
+    that guard doesn't apply here automatically and needs its own check."""
+
+    def test_self_as_partner_id_returns_400(self, student_client, student_user, world_data):
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], partner_id=student_user.pk),
+                    entry(children[1]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.count() == 0
+
+    def test_self_as_partner_email_returns_400(self, student_client, student_user, world_data):
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": None,
+                        "partner_id": None, "partner_email": student_user.email,
+                    },
+                    entry(children[1]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.count() == 0
+
+
 # ── A full chosen class puts the whole registration on the waiting list ─────
 
 class TestFreeFestivalWaitingList:
@@ -982,6 +1106,43 @@ class TestFreeFestivalWaitingList:
         assert response.status_code == http_status.HTTP_201_CREATED
         contribution = Contribution.objects.get(pk=response.data["id"])
         assert contribution.status == "waiting"
+
+    def test_create_rolls_back_entirely_if_notification_fails(
+        self, student_client, student_user, partner_client, world_data, mocker,
+    ):
+        """create() must be all-or-nothing: a failure anywhere inside it
+        (here, the waiting-list email dispatch — see the kombu/redis
+        VersionMismatch incident) must not leave a Contribution/Booking
+        behind even though they were already written earlier in the same
+        call."""
+        mocker.patch(
+            "booking.serializers.service._notify_free_festival_waiting_list",
+            side_effect=RuntimeError("boom"),
+        )
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+        children[0].capacity = 1
+        children[0].save()
+        other_membership = make_membership(max_events=1)
+        setup_response = partner_client.post(
+            "/api/booking/my-memberships/",
+            {"membership_id": other_membership.pk, "event_id": children[0].id},
+            format="json",
+        )
+        assert setup_response.status_code == http_status.HTTP_201_CREATED
+
+        with pytest.raises(RuntimeError):
+            student_client.post(
+                LIST_URL,
+                {
+                    "membership_id": m.pk, "event_id": festival.id,
+                    "event_ids": [entry(children[0]), entry(children[1])],
+                },
+                format="json",
+            )
+
+        assert Contribution.objects.filter(user=student_user).count() == 0
+        assert Booking.objects.filter(user=student_user).count() == 0
 
     def test_waiting_list_email_names_only_the_full_class(
         self, student_client, student_user, partner_client, world_data,
