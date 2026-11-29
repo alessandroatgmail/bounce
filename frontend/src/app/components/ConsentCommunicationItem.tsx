@@ -37,7 +37,9 @@ export function ConsentCommunicationItem({
         onCheckedChange={value => onCheckedChange(value === true)}
       />
       <span className="space-y-1">
-        <span className="block text-sm font-medium text-[#2b2b2b]">{title}</span>
+        <span className="block text-sm font-medium text-[#2b2b2b]">
+          {title} <span className="text-red-500">*</span>
+        </span>
         <span
           className="block text-sm text-gray-600 whitespace-pre-wrap [&_a]:text-[#e67e22] [&_a]:underline"
           onClick={handleDescClick}

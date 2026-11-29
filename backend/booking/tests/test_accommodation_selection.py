@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 import pytest
 from django.utils import timezone
 
-from booking.models import AccommodationType, AccomodationRoomType, ExtraItem
+from booking.models import AccommodationRoom, AccommodationType, AccomodationRoomType, ExtraItem
 from booking.serializers import AccommodationSelectionSerializer
 from event.models import Event, Location
 from users.models import User
@@ -146,6 +146,44 @@ class TestAccommodationSelectionSerializer:
         })
         assert not serializer.is_valid()
         assert 'roommate_emails' in serializer.errors
+
+    def test_rejects_roommate_already_assigned_to_a_room_for_this_event(self, event, accommodation_extra_item):
+        roommate = make_user(email='seated@bounce.com')
+        existing_room = AccommodationRoom.objects.create(
+            extra_item=accommodation_extra_item, event=event, type=AccomodationRoomType.FRIENDS,
+        )
+        existing_room.users.add(roommate)
+        serializer = AccommodationSelectionSerializer(data={
+            'event_id': event.id,
+            'extra_item_id': accommodation_extra_item.id,
+            'type': AccomodationRoomType.FRIENDS,
+            'roommate_emails': [roommate.email],
+        })
+        assert not serializer.is_valid()
+        assert 'roommate_emails' in serializer.errors
+
+    def test_rejects_too_many_roommates_for_room_capacity(self, event, accommodation_extra_item):
+        # accommodation_extra_item fixture: occupants_per_room=3 — fits the
+        # booker plus 2 roommates, not 3.
+        roommates = [make_user(email=f'over{i}@bounce.com') for i in range(3)]
+        serializer = AccommodationSelectionSerializer(data={
+            'event_id': event.id,
+            'extra_item_id': accommodation_extra_item.id,
+            'type': AccomodationRoomType.FRIENDS,
+            'roommate_emails': [r.email for r in roommates],
+        })
+        assert not serializer.is_valid()
+        assert 'roommate_emails' in serializer.errors
+
+    def test_accepts_roommates_up_to_room_capacity(self, event, accommodation_extra_item):
+        roommates = [make_user(email=f'fit{i}@bounce.com') for i in range(2)]
+        serializer = AccommodationSelectionSerializer(data={
+            'event_id': event.id,
+            'extra_item_id': accommodation_extra_item.id,
+            'type': AccomodationRoomType.FRIENDS,
+            'roommate_emails': [r.email for r in roommates],
+        })
+        assert serializer.is_valid(), serializer.errors
 
     def test_non_friends_room_rejects_roommates(self, event, accommodation_extra_item):
         roommate = make_user(email='roommate2@bounce.com')

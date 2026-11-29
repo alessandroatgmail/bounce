@@ -437,6 +437,7 @@ export function EventJoinPanel({
                     onResolved={setPartnerId}
                     accessToken={accessToken}
                     language={language}
+                    eventId={event.id}
                     inputClassName="border-[#d4b896]"
                   />
                 </>

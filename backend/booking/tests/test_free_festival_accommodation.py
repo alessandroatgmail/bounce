@@ -487,6 +487,83 @@ class TestFreeFestivalAccommodation:
         assert response.status_code == http_status.HTTP_400_BAD_REQUEST
         assert Contribution.objects.count() == 0
 
+    def test_friends_room_rejects_self_as_roommate(self, student_client, student_user, world_data):
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        extra_item = make_accommodation_extra_item(festival, location)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [student_user.email],
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.count() == 0
+
+    def test_friends_room_rejects_roommate_already_seated_elsewhere(self, student_client, student_user, world_data):
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        extra_item = make_accommodation_extra_item(festival, location)
+        roommate = User.objects.create_user(
+            email='seated-roommate@bounce.com', password='StrongPass123!', is_active=True,
+        )
+        existing_room = AccommodationRoom.objects.create(
+            extra_item=extra_item, event=festival, type=AccomodationRoomType.FRIENDS,
+        )
+        existing_room.users.add(roommate)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [roommate.email],
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.count() == 0
+
+    def test_friends_room_rejects_too_many_roommates_for_capacity(self, student_client, student_user, world_data):
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        # occupants_per_room=3 (see make_accommodation_extra_item) — fits
+        # the booker plus 2 roommates, not 3.
+        extra_item = make_accommodation_extra_item(festival, location)
+        roommates = [
+            User.objects.create_user(email=f'over{i}@bounce.com', password='StrongPass123!', is_active=True)
+            for i in range(3)
+        ]
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS,
+                    "roommate_emails": [r.email for r in roommates],
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.count() == 0
+
     def test_friends_room_with_valid_roommate_succeeds(self, student_client, student_user, world_data):
         location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
         roommate = User.objects.create_user(
