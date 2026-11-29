@@ -369,21 +369,32 @@ class CheckEmailView(APIView):
                 event = Event.objects.get(pk=event_id)
             except (Event.DoesNotExist, ValueError):
                 return Response({'detail': 'Event not found.'}, status=status.HTTP_404_NOT_FOUND)
-            # A candidate already registered for this whole festival —
-            # alone or as someone else's partner, both land a Booking row
-            # with user=<candidate>, see FreeFestivalContributionSerializer
-            # and book_events_for_contribution — can't be named again on
-            # any of its classes, even one they didn't personally pick:
-            # they already used up their max_events choosing others.
-            # event_id may be the festival's own id (caller has no single
-            # child in hand, e.g. the "same partner for every class"
-            # shortcut) or one specific child (the per-class input) — walk
-            # up to the parent first so either way the whole family (the
-            # festival plus every one of its children) gets excluded, not
-            # just the one id given.
-            festival = event.event_set.first() or event
-            excluded_event_ids = [festival.pk, *festival.events.values_list('pk', flat=True)]
-            qs = qs.exclude(bookings__event_id__in=excluded_event_ids)
+            if request.query_params.get('check', '').strip() == 'room':
+                # Roommate input: a candidate already seated in an
+                # AccommodationRoom for this event can't be named again —
+                # unlike the booking check below, this has nothing to do
+                # with class registrations (someone could hold accommodation
+                # only, no class Booking at all) and AccommodationRoom.event
+                # is always the festival's own id directly (rooms aren't
+                # per-child), so no parent/child expansion is needed.
+                qs = qs.exclude(accommodation_rooms__event=event)
+            else:
+                # Partner input: a candidate already registered for this
+                # whole festival — alone or as someone else's partner, both
+                # land a Booking row with user=<candidate>, see
+                # FreeFestivalContributionSerializer and
+                # book_events_for_contribution — can't be named again on
+                # any of its classes, even one they didn't personally pick:
+                # they already used up their max_events choosing others.
+                # event_id may be the festival's own id (caller has no
+                # single child in hand, e.g. the "same partner for every
+                # class" shortcut) or one specific child (the per-class
+                # input) — walk up to the parent first so either way the
+                # whole family (the festival plus every one of its
+                # children) gets excluded, not just the one id given.
+                festival = event.event_set.first() or event
+                excluded_event_ids = [festival.pk, *festival.events.values_list('pk', flat=True)]
+                qs = qs.exclude(bookings__event_id__in=excluded_event_ids)
 
         try:
             user = qs.get()

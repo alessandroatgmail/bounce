@@ -702,6 +702,9 @@ export function FestivalSchedulePage() {
   const [selectedAccommodationExtraItemId, setSelectedAccommodationExtraItemId] = useState<number | ''>('');
   const [accommodationRoomType, setAccommodationRoomType] = useState<AccommodationRoomType | ''>('');
   const [roommateEmails, setRoommateEmails] = useState<string[]>([]);
+  // Resolved id per roommate slot (see PartnerEmailInput, checkType
+  // "room") — reset alongside roommateEmails everywhere that's cleared.
+  const [roommateIds, setRoommateIds] = useState<(number | null)[]>([]);
   // Explicit "I don't want a room" opt-out — see FestivalExtraSteps.
   const [declineAccommodation, setDeclineAccommodation] = useState(false);
   const [selectedTshirtExtraItemId, setSelectedTshirtExtraItemId] = useState<number | ''>('');
@@ -1211,6 +1214,7 @@ export function FestivalSchedulePage() {
           <FestivalExtraSteps
             step={step}
             festival={festival}
+            accessToken={accessToken}
             selectedEvents={recapEvents}
             fixedEventIds={fixedEventIds}
             flexibleRoleId={FLEXIBLE_ROLE}
@@ -1229,17 +1233,27 @@ export function FestivalSchedulePage() {
               setSelectedAccommodationExtraItemId(id);
               setAccommodationRoomType('');
               setRoommateEmails([]);
+              setRoommateIds([]);
             }}
             accommodationRoomType={accommodationRoomType}
             onSelectAccommodationRoomType={roomType => {
               setAccommodationRoomType(roomType);
               setRoommateEmails([]);
+              setRoommateIds([]);
             }}
             roommateEmails={roommateEmails}
             onRoommateEmailChange={(index, value) => {
               setRoommateEmails(prev => {
                 const next = [...prev];
                 next[index] = value;
+                return next;
+              });
+            }}
+            roommateIds={roommateIds}
+            onRoommateIdResolved={(index, id) => {
+              setRoommateIds(prev => {
+                const next = [...prev];
+                next[index] = id;
                 return next;
               });
             }}
@@ -1250,6 +1264,7 @@ export function FestivalSchedulePage() {
                 setSelectedAccommodationExtraItemId('');
                 setAccommodationRoomType('');
                 setRoommateEmails([]);
+                setRoommateIds([]);
               }
             }}
             selectedTshirtExtraItemId={selectedTshirtExtraItemId}

@@ -1,9 +1,9 @@
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
-import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { ConsentCommunicationItem } from './ConsentCommunicationItem';
+import { PartnerEmailInput } from './PartnerEmailInput';
 import type { AccommodationRoomType, EventDetail, EventSimple } from '../hooks/useEvents';
 import type { Communication } from '../hooks/useCommunications';
 
@@ -16,8 +16,6 @@ function formatDate(dateStr: string, opts: Intl.DateTimeFormatOptions, locale = 
   const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(locale, opts);
 }
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function FestivalExtraSteps({
   step,
@@ -41,6 +39,8 @@ export default function FestivalExtraSteps({
   onSelectAccommodationRoomType,
   roommateEmails,
   onRoommateEmailChange,
+  roommateIds,
+  onRoommateIdResolved,
   declineAccommodation,
   onToggleDeclineAccommodation,
   selectedTshirtExtraItemId,
@@ -49,6 +49,7 @@ export default function FestivalExtraSteps({
   tshirtCommunications,
   communicationChecks,
   onToggleCommunicationCheck,
+  accessToken,
   onBackToSchedule,
   onContinueToRecap,
   onBackFromRecap,
@@ -75,6 +76,10 @@ export default function FestivalExtraSteps({
   onSelectAccommodationRoomType: (roomType: AccommodationRoomType | '') => void;
   roommateEmails: string[];
   onRoommateEmailChange: (index: number, value: string) => void;
+  // Resolved user id per roommate slot (see PartnerEmailInput, checkType
+  // "room") — null while unresolved/unchecked, required before continuing.
+  roommateIds: (number | null)[];
+  onRoommateIdResolved: (index: number, id: number | null) => void;
   // Explicit "I don't want a room" opt-out — clears and locks the select
   // (and, since nothing stays selected, the consents under it) rather than
   // just leaving the dropdown on its blank option, so declining is a
@@ -91,6 +96,7 @@ export default function FestivalExtraSteps({
   tshirtCommunications: Communication[];
   communicationChecks: Record<number, boolean>;
   onToggleCommunicationCheck: (id: number, checked: boolean) => void;
+  accessToken: string | null;
   onBackToSchedule: () => void;
   onContinueToRecap: () => void;
   onBackFromRecap: () => void;
@@ -129,14 +135,19 @@ export default function FestivalExtraSteps({
     const showRoomType = !!selectedAccommodation && selectedAccommodation.accommodation_type!.occupants_per_room > 1;
     // One roommate per remaining bed — the student themselves takes one
     // spot in the room, so only occupants_per_room - 1 names are needed.
-    const roommateSlots = accommodationRoomType === 'friends' && selectedAccommodation
+    // None of this applies when accommodationAssignment is set — that's
+    // the locked, read-only "someone else already seated you" display
+    // (see below), with no editable roommate inputs to resolve at all.
+    const roommateSlots = !accommodationAssignment && accommodationRoomType === 'friends' && selectedAccommodation
       ? Math.max(selectedAccommodation.accommodation_type!.occupants_per_room - 1, 0)
       : 0;
-    // Every roommate slot needs a well-formed email before the student can
-    // move on — otherwise the booking API only finds out (and reports a
-    // generic error) once they've already reached the recap step.
-    const roommateEmailsValid = Array.from({ length: roommateSlots }, (_, i) => (roommateEmails[i] ?? '').trim())
-      .every(email => EMAIL_REGEX.test(email));
+    // Every roommate slot needs to actually resolve to a real, bookable
+    // account (PartnerEmailInput, checkType "room" — not just well-formed)
+    // before the student can move on — otherwise the booking API only
+    // finds out (and reports a generic error) once they've already
+    // reached the recap step.
+    const roommateEmailsValid = Array.from({ length: roommateSlots }, (_, i) => roommateIds[i] ?? null)
+      .every(id => id !== null);
     // When there's accommodation to pick from, leaving it blank is no
     // longer a silent "no room" — the student must either tick "I don't
     // want a room" or actually select one before moving on.
@@ -238,15 +249,23 @@ export default function FestivalExtraSteps({
             )}
 
             {roommateSlots > 0 && (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {Array.from({ length: roommateSlots }, (_, index) => (
-                  <Input
-                    key={index}
-                    type="email"
-                    placeholder={`${t('festival.extras.roommateEmail')} ${index + 1}`}
-                    value={roommateEmails[index] ?? ''}
-                    onChange={e => onRoommateEmailChange(index, e.target.value)}
-                  />
+                  <div key={index} className="space-y-1">
+                    <Label className="text-xs text-gray-500 font-normal">
+                      {t('festival.extras.roommateEmail')} {index + 1}
+                    </Label>
+                    <PartnerEmailInput
+                      value={roommateEmails[index] ?? ''}
+                      onChange={email => onRoommateEmailChange(index, email)}
+                      onResolved={id => onRoommateIdResolved(index, id)}
+                      accessToken={accessToken}
+                      language={language}
+                      eventId={festival.id}
+                      checkType="room"
+                      notFoundMessage={t('festival.extras.roommateNotFound')}
+                    />
+                  </div>
                 ))}
                 {!roommateEmailsValid && (
                   <p className="text-xs text-red-600">{t('festival.extras.roommateEmailRequired')}</p>

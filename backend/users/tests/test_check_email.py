@@ -10,10 +10,11 @@ import pytest
 from django.urls import reverse
 from rest_framework import status
 
-from booking.models import Booking
-from event.models import Event
+from booking.models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, ExtraItem
+from event.models import Event, Location
 from users.models import User
 from utils.mock_event import make_event_payload
+from utils.mock_location import make_location_payload
 
 CHECK_EMAIL_URL = reverse("check-email")
 TOKEN_URL = reverse("token_obtain_pair")
@@ -204,6 +205,87 @@ class TestCheckEmailEventFilter:
         _authenticated_client(client, requester)
 
         response = client.get(CHECK_EMAIL_URL, {"email": candidate.email})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["id"] == candidate.pk
+
+
+def make_accommodation_room(event, type=AccomodationRoomType.FRIENDS):
+    location = Location.objects.create(**make_location_payload(name="Hotel Airone"))
+    extra_item = ExtraItem.objects.create(
+        name="Airone Triple", name_it="Airone Tripla", name_en="Airone Triple", value=120,
+    )
+    AccommodationType.objects.create(
+        extra_item=extra_item, location=location, occupants_per_room=3, available_rooms=5,
+    )
+    return AccommodationRoom.objects.create(extra_item=extra_item, event=event, type=type)
+
+
+class TestCheckEmailRoomFilter:
+    """check=room switches the event_id exclusion from Booking (class
+    registration — used for the partner input) to AccommodationRoom (used
+    for the roommate input): a candidate already seated in a room for
+    this event can't be named as a new roommate, even if they have no
+    class Booking at all (e.g. they only bought accommodation)."""
+
+    def test_candidate_already_in_a_room_is_excluded(self, client, world_data):
+        requester = make_user("requester12@bounce.com")
+        candidate = make_user("candidate7@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        room = make_accommodation_room(festival)
+        room.users.add(candidate)
+        _authenticated_client(client, requester)
+
+        response = client.get(
+            CHECK_EMAIL_URL, {"email": candidate.email, "event_id": festival.id, "check": "room"},
+        )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_candidate_in_a_room_for_a_different_event_is_still_found(self, client, world_data):
+        requester = make_user("requester13@bounce.com")
+        candidate = make_user("candidate8@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        other_festival = make_event(multi_events=True, free=True)
+        room = make_accommodation_room(other_festival)
+        room.users.add(candidate)
+        _authenticated_client(client, requester)
+
+        response = client.get(
+            CHECK_EMAIL_URL, {"email": candidate.email, "event_id": festival.id, "check": "room"},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["id"] == candidate.pk
+
+    def test_candidate_with_only_a_class_booking_is_still_found_for_room_check(self, client, world_data):
+        """Has a class Booking for this festival but no accommodation
+        room — fine as a roommate, the room check only cares about rooms."""
+        requester = make_user("requester14@bounce.com")
+        candidate = make_user("candidate9@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        Booking.objects.create(user=candidate, event=festival)
+        _authenticated_client(client, requester)
+
+        response = client.get(
+            CHECK_EMAIL_URL, {"email": candidate.email, "event_id": festival.id, "check": "room"},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["id"] == candidate.pk
+
+    def test_default_check_type_is_still_booking_based(self, client, world_data):
+        """Omitting `check` (or passing anything other than "room") keeps
+        the existing partner/Booking-based behavior — a candidate seated
+        in a room but with no class Booking must still be found."""
+        requester = make_user("requester15@bounce.com")
+        candidate = make_user("candidate10@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        room = make_accommodation_room(festival)
+        room.users.add(candidate)
+        _authenticated_client(client, requester)
+
+        response = client.get(CHECK_EMAIL_URL, {"email": candidate.email, "event_id": festival.id})
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["id"] == candidate.pk

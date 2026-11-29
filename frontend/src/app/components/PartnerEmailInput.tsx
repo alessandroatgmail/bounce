@@ -20,6 +20,8 @@ export function PartnerEmailInput({
   language,
   inputClassName = '',
   eventId,
+  checkType = 'booking',
+  notFoundMessage,
 }: {
   value: string;
   onChange: (email: string) => void;
@@ -32,6 +34,14 @@ export function PartnerEmailInput({
   // single child is pinned down yet (e.g. "same partner for every
   // class"), or the specific child when there is one.
   eventId?: number;
+  // 'booking' (default): excludes a candidate already registered for a
+  // class in this festival — used for partner. 'room': excludes a
+  // candidate already seated in an AccommodationRoom for this event —
+  // used for roommate, an entirely separate model from class bookings.
+  checkType?: 'booking' | 'room';
+  // Lets a roommate input show roommate-specific wording instead of the
+  // partner-flavored default below.
+  notFoundMessage?: string;
 }) {
   const it = language === 'it';
   const [status, setStatus] = useState<'idle' | 'checking' | 'found' | 'not_found'>('idle');
@@ -52,6 +62,7 @@ export function PartnerEmailInput({
       try {
         const params = new URLSearchParams({ email });
         if (eventId) params.set('event_id', String(eventId));
+        if (checkType === 'room') params.set('check', 'room');
         const res = await fetch(`/api/auth/check-email/?${params}`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
@@ -71,7 +82,7 @@ export function PartnerEmailInput({
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, accessToken, eventId]);
+  }, [value, accessToken, eventId, checkType]);
 
   return (
     <div>
@@ -94,9 +105,9 @@ export function PartnerEmailInput({
       )}
       {status === 'not_found' && (
         <p className="text-xs text-red-600 mt-1">
-          {it
+          {notFoundMessage ?? (it
             ? 'Utente non trovato. Il partner deve avere già un account registrato e attivo.'
-            : 'User not found. The partner must already have a registered, activated account.'}
+            : 'User not found. The partner must already have a registered, activated account.')}
         </p>
       )}
     </div>
