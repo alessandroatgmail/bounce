@@ -324,6 +324,8 @@ const translations = {
     'festival.registration.alreadyBooked': 'Sei già iscritto a questo festival.',
     'festival.registration.success': 'Iscrizione completata!',
     'festival.registration.error': 'Qualcosa è andato storto. Riprova.',
+    'festival.registration.errorTitle': 'Errore',
+    'festival.registration.partnerConflictError': 'Nel frattempo il tuo partner ha raggiunto il numero massimo di lezioni per questo festival. Verifica con lui/lei le lezioni scelte: le classi in conflitto sono state rimosse dalla tua selezione.',
 
     'festival.extras.title': 'Extra',
     'festival.extras.continue': 'Continua',
@@ -682,6 +684,8 @@ const translations = {
     'festival.registration.alreadyBooked': 'You are already registered for this festival.',
     'festival.registration.success': 'Successfully registered!',
     'festival.registration.error': 'Something went wrong. Please try again.',
+    'festival.registration.errorTitle': 'Error',
+    'festival.registration.partnerConflictError': "Your partner has reached their maximum number of classes for this festival in the meantime. Please check with them which classes you each selected: the conflicting classes have been removed from your selection.",
 
     'festival.extras.title': 'Extras',
     'festival.extras.continue': 'Continue',

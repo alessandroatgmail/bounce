@@ -644,13 +644,19 @@ class TestFreeFestivalPartnerMerge:
         partner_booking = Booking.objects.get(user=partner_user, event=children[0])
         assert partner_booking.role_id == follower.pk
 
-        partner_membership = make_membership(max_events=1)
+        # Pre-seeded on both children[0] and children[1] (see above), so
+        # partner's own plan has to cover both for this registration to
+        # go through at all.
+        partner_membership = make_membership(max_events=2)
         festival.memberships.add(partner_membership)
         response2 = partner_client.post(
             LIST_URL,
             {
                 "membership_id": partner_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[0], role_id=leader.pk)],
+                "event_ids": [
+                    entry(children[0], role_id=leader.pk),
+                    entry(children[1], role_id=leader.pk),
+                ],
             },
             format="json",
         )
@@ -682,13 +688,16 @@ class TestFreeFestivalPartnerMerge:
         )
         assert response.status_code == http_status.HTTP_201_CREATED
 
-        partner_membership = make_membership(max_events=1)
+        # Pre-seeded on both children[0] and children[1] (see above), so
+        # partner's own plan has to cover both for this registration to
+        # go through at all.
+        partner_membership = make_membership(max_events=2)
         festival.memberships.add(partner_membership)
         response2 = partner_client.post(
             LIST_URL,
             {
                 "membership_id": partner_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[0])],
+                "event_ids": [entry(children[0]), entry(children[1])],
             },
             format="json",
         )
@@ -810,6 +819,151 @@ class TestFreeFestivalPartnerPlanLimit:
         )
 
         assert response.status_code == http_status.HTTP_201_CREATED
+
+
+class TestFreeFestivalPreSeededBookingsCountTowardOwnMaxEvents:
+    """A booking pre-seeded by someone else's partner naming has no
+    Contribution of its own yet (see FreeFestivalContributionSerializer
+    .create()) — but once the pre-seeded user registers themselves,
+    picking a whole different set of classes without ever mentioning
+    the ones they're already seated in must not let them end up
+    attending more classes than their own plan paid for."""
+
+    def test_own_registration_omitting_pre_seeded_classes_still_respects_the_cap(
+        self, student_client, student_user, partner_client, partner_user, world_data,
+    ):
+        m = make_membership(max_events=4)
+        festival, children = make_free_festival(m, n_children=8)
+
+        # User A books the first 4 classes, naming B as partner on every
+        # one — B ends up with 4 pre-seeded bookings, no Contribution yet.
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], partner_id=partner_user.pk),
+                    entry(children[1], partner_id=partner_user.pk),
+                    entry(children[2], partner_id=partner_user.pk),
+                    entry(children[3], partner_id=partner_user.pk),
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert Booking.objects.filter(user=partner_user, contribution__isnull=True).count() == 4
+
+        # User B then books themselves, choosing the last 4 classes — a
+        # different set, never mentioning the 4 they're already seated
+        # in. Their real total would be 8 under a 4-class plan.
+        response2 = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[4]), entry(children[5]),
+                    entry(children[6]), entry(children[7]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response2.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.filter(user=partner_user).count() == 0
+
+
+class TestFreeFestivalOwnRegistrationCannotChangeExistingPartner:
+    """Someone else's earlier registration can pre-seed this user's
+    partner for a class (contribution=None — see create()). Their own
+    later registration is free to confirm that same class, but naming a
+    DIFFERENT partner for it must be rejected, not silently ignored."""
+
+    def test_different_partner_for_an_already_paired_class_returns_400(
+        self, student_client, student_user, partner_client, partner_user, subject_user, world_data,
+    ):
+        m = make_membership(max_events=4)
+        festival, children = make_free_festival(m, n_children=4)
+
+        # User A books all 4 classes, naming B as partner on every one —
+        # B ends up pre-seeded (no Contribution yet) with partner=A on
+        # all 4.
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], partner_id=partner_user.pk),
+                    entry(children[1], partner_id=partner_user.pk),
+                    entry(children[2], partner_id=partner_user.pk),
+                    entry(children[3], partner_id=partner_user.pk),
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+
+        # User B books themselves for the same 4 classes — covering every
+        # pre-seeded class, so that check passes — but names a different
+        # partner (C) on two of them instead of confirming A.
+        response2 = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], partner_id=subject_user.pk),
+                    entry(children[1], partner_id=subject_user.pk),
+                    entry(children[2]),
+                    entry(children[3]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response2.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.filter(user=partner_user).count() == 0
+
+    def test_resubmitting_with_the_same_partner_as_already_assigned_succeeds(
+        self, student_client, student_user, partner_client, partner_user, world_data,
+    ):
+        """The positive counterpart to the rejection above — explicitly
+        resending the SAME partner (rather than the null the real
+        frontend sends for an already-booked class) must still succeed,
+        not be mistaken for a conflicting change."""
+        m = make_membership(max_events=4)
+        festival, children = make_free_festival(m, n_children=4)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], partner_id=partner_user.pk),
+                    entry(children[1], partner_id=partner_user.pk),
+                    entry(children[2], partner_id=partner_user.pk),
+                    entry(children[3], partner_id=partner_user.pk),
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+
+        response2 = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], partner_id=student_user.pk),
+                    entry(children[1], partner_id=student_user.pk),
+                    entry(children[2], partner_id=student_user.pk),
+                    entry(children[3], partner_id=student_user.pk),
+                ],
+            },
+            format="json",
+        )
+
+        assert response2.status_code == http_status.HTTP_201_CREATED
+        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
+        assert partner_booking.partner_id == student_user.pk
 
 
 # ── A chosen child event can't be one the student is already booked for ─────

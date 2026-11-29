@@ -396,7 +396,12 @@ function RegistrationPanel({
     if (ev.already_booked) return false;
     const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
     const id = sharedPartner ? partnerId : (perEventPartnerIds[ev.id] ?? null);
-    return partnerEmailUnresolved(email, id);
+    if (partnerEmailUnresolved(email, id)) return true;
+    // "Stesso partner" is one partner for every class, so a blank shared
+    // field is just missing, not a choice. "Partner diversi" is legitimately
+    // per-class — some classes with a partner, some solo — so blank stays
+    // valid there, same as solo itself.
+    return partnerChoice === 'shared' && id === null;
   });
 
   const canRegister =
@@ -421,7 +426,8 @@ function RegistrationPanel({
       if (ev.already_booked) return false;
       const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
       const id = sharedPartner ? partnerId : (perEventPartnerIds[ev.id] ?? null);
-      return partnerEmailUnresolved(email, id);
+      if (partnerEmailUnresolved(email, id)) return true;
+      return partnerChoice === 'shared' && id === null;
     });
     if (unresolvedEvents.length > 0) {
       const message = t('festival.registration.partnerEmailNotFound');
@@ -987,7 +993,28 @@ export function FestivalSchedulePage() {
       tshirtExtraItemId: selectedTshirtExtraItemId,
     });
     if (!result.ok) {
-      setRegisterErrors(result.messages.length > 0 ? result.messages : [t('festival.registration.error')]);
+      // A partner-conflict class (e.g. the partner maxed out their own
+      // plan in the meantime — only discoverable at submit time, see
+      // submitFreeFestivalRegistration) is deselected rather than left
+      // for the student to resubmit as-is, since resubmitting unchanged
+      // would just fail the same way again. Sent back to the schedule
+      // step to pick a replacement, now short of their max_events count.
+      if (result.failedEventIds.length > 0) {
+        setSelectedEventIds(prev => {
+          const next = new Set(prev);
+          result.failedEventIds.forEach(id => next.delete(id));
+          return next;
+        });
+        setStep('schedule');
+      }
+      // Re-fetch the festival so any class a partner has, in the meantime,
+      // added the student to (already_booked flips true) shows up — the
+      // existing alreadyBookedEventIds effect below picks it up and adds
+      // it to selectedEventIds on its own; nothing the student already
+      // typed for their other classes is touched by this.
+      fetchFestival();
+      const messages = result.messages.length > 0 ? result.messages : [t('festival.registration.error')];
+      setRegisterErrors(result.hasPartnerConflict ? [t('festival.registration.partnerConflictError'), ...messages] : messages);
       setRegisterStatus('error');
       return;
     }
@@ -1223,7 +1250,6 @@ export function FestivalSchedulePage() {
             sharedPartner={sharedPartner}
             partnerEmail={partnerEmail}
             perEventPartnerEmails={perEventPartnerEmails}
-            registerErrors={registerErrors}
             registerStatus={registerStatus}
             locale={locale}
             t={t}
@@ -1302,6 +1328,29 @@ export function FestivalSchedulePage() {
         onPayNow={handlePayNow}
         t={t}
       />
+
+      {/* Shown regardless of the current step — a partner-conflict
+          failure navigates the student back to 'schedule' (see
+          handleRegister), where the recap step's own inline error list
+          would no longer be visible. */}
+      <AlertDialog open={registerErrors.length > 0} onOpenChange={open => !open && setRegisterErrors([])}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertCircle className="size-5 text-red-600" />
+              {t('festival.registration.errorTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <ul className="text-sm text-red-600 list-disc pl-5 space-y-1 text-left">
+                {registerErrors.map((message, idx) => <li key={idx}>{message}</li>)}
+              </ul>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setRegisterErrors([])}>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
