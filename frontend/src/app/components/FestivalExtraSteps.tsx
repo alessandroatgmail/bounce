@@ -28,7 +28,6 @@ export default function FestivalExtraSteps({
   sharedPartner,
   partnerEmail,
   perEventPartnerEmails,
-  registerErrors,
   registerStatus,
   locale,
   t,
@@ -65,7 +64,6 @@ export default function FestivalExtraSteps({
   sharedPartner: boolean;
   partnerEmail: string;
   perEventPartnerEmails: Record<number, string>;
-  registerErrors: string[];
   registerStatus: 'idle' | 'loading' | 'success' | 'error';
   locale: string;
   t: (key: string) => string;
@@ -427,12 +425,6 @@ export default function FestivalExtraSteps({
             )}
           </div>
         </div>
-      )}
-
-      {registerErrors.length > 0 && (
-        <ul className="text-sm text-red-600 list-disc pl-5 space-y-1">
-          {registerErrors.map((message, idx) => <li key={idx}>{message}</li>)}
-        </ul>
       )}
 
       <div className="flex justify-between">

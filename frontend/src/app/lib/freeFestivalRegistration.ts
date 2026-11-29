@@ -63,7 +63,10 @@ export async function submitFreeFestivalRegistration({
   accommodationRoomType: AccommodationRoomType | '';
   roommateEmails: string[];
   tshirtExtraItemId: number | '';
-}): Promise<{ ok: true; contribution: FreeFestivalRegistrationResult } | { ok: false; messages: string[] }> {
+}): Promise<
+  | { ok: true; contribution: FreeFestivalRegistrationResult }
+  | { ok: false; messages: string[]; failedEventIds: number[]; hasPartnerConflict: boolean }
+> {
   const body: Record<string, unknown> = {
     event_id: festivalId,
     event_ids: selectedEvents.map(ev => {
@@ -118,11 +121,22 @@ export async function submitFreeFestivalRegistration({
     // so index i maps straight onto selectedEvents[i].
     const entryErrors: unknown[] = Array.isArray(data?.event_ids) ? data.event_ids : [];
     const messages: string[] = [];
+    // Classes a *partner* (not this student) is the actual problem for —
+    // e.g. they've already maxed out their own plan's class limit, a race
+    // that can only be discovered at submit time, not while typing their
+    // email earlier. Collected so the caller can deselect exactly these
+    // classes instead of leaving the student stuck resubmitting the same
+    // failing picks.
+    const failedEventIds: number[] = [];
+    let hasPartnerConflict = false;
     entryErrors.forEach((entry, idx) => {
       const event = selectedEvents[idx];
       if (!event || !entry || typeof entry !== 'object') return;
-      const texts = Object.values(entry as Record<string, unknown>).flat().map(String);
+      const entryObj = entry as Record<string, unknown>;
+      const texts = Object.values(entryObj).flat().map(String);
       if (texts.length === 0) return;
+      failedEventIds.push(event.id);
+      if ('partner_id' in entryObj) hasPartnerConflict = true;
       messages.push(`${event.name}: ${texts.join(' ')}`);
     });
     // Anything else (membership_id, a top-level event_id, non_field_errors…)
@@ -132,8 +146,8 @@ export async function submitFreeFestivalRegistration({
       const texts = Array.isArray(value) ? value.map(String) : [String(value)];
       messages.push(...texts);
     });
-    return { ok: false, messages };
+    return { ok: false, messages, failedEventIds, hasPartnerConflict };
   } catch {
-    return { ok: false, messages: [] };
+    return { ok: false, messages: [], failedEventIds: [], hasPartnerConflict: false };
   }
 }

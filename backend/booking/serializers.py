@@ -672,6 +672,21 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
                 'event_id': 'User already registered for this event.'
             })
         if partner:
+            # The submitter may already hold their own booking for this
+            # class — pre-seeded by someone else naming them as partner
+            # earlier. Confirming it with that same partner is fine, but
+            # create()'s merge never overwrites an existing partner, so
+            # switching to a different one here has to be rejected up
+            # front instead of being silently kept as-is.
+            existing_own_booking = Booking.objects.filter(user=user, event=child_event).first()
+            if (
+                existing_own_booking
+                and existing_own_booking.partner_id is not None
+                and existing_own_booking.partner_id != partner.pk
+            ):
+                raise serializers.ValidationError({
+                    'partner_id': 'You are already paired with a different partner for this event.'
+                })
             # A partner who already independently holds a booking for this
             # event isn't automatically rejected — only when that existing
             # booking already has its own partner, or its role conflicts
@@ -681,7 +696,14 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
             # treated as a double-booking.
             existing_partner_booking = Booking.objects.filter(user=partner, event=child_event).first()
             if existing_partner_booking:
-                if existing_partner_booking.partner_id is not None:
+                # Already paired with the submitter themselves (e.g. the
+                # submitter pre-seeded this partner earlier, and is now
+                # confirming it from their own registration) is a match,
+                # not a conflict — only someone else's pairing blocks it.
+                if (
+                    existing_partner_booking.partner_id is not None
+                    and existing_partner_booking.partner_id != user.pk
+                ):
                     raise serializers.ValidationError({
                         'partner_id': 'Partner already has a partner for this event.'
                     })
@@ -1051,6 +1073,27 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                 'event_ids': (
                     f"Membership '{membership.name}' requires exactly "
                     f"{membership.max_events} event(s), got {len(chosen)}."
+                )
+            })
+        # A booking pre-seeded by someone else naming this user as partner
+        # (contribution=None — see create() below) still counts as a class
+        # this user already attends. Omitting it from this submission isn't
+        # "I'm not going there", it's just never telling the backend to
+        # carry it into this new Contribution — which would otherwise let
+        # this registration add max_events MORE classes on top of it.
+        festival = attrs['event_id']
+        chosen_event_ids = {e['event_id'].id for e in chosen}
+        pre_seeded_ids = set(
+            Booking.objects.filter(
+                user=self.context['request'].user, event__in=festival.events.all(), contribution__isnull=True,
+            ).values_list('event_id', flat=True)
+        )
+        missing = pre_seeded_ids - chosen_event_ids
+        if missing:
+            raise serializers.ValidationError({
+                'event_ids': (
+                    "You're already booked for some of this festival's classes "
+                    "(added as someone else's partner) — include them in your selection."
                 )
             })
         # Double-registration (student or partner) is checked per entry —
