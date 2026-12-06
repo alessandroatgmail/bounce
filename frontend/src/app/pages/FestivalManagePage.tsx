@@ -4,21 +4,56 @@ import { Loader2, Plus, Pencil, Trash2, FileDown } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { authFetch } from '../../lib/api';
-import { type AccommodationRoomType, type EventDetail, type EventSimple } from '../hooks/useEvents';
+import {
+  type AccommodationRoomType, type EventDetail, type EventExtraItem, type EventMembership, type EventSimple,
+} from '../hooks/useEvents';
 import { useAccommodationTypes, type AccommodationType } from '../hooks/useAccommodationTypes';
 import {
   useAccommodationRooms, useAccommodationTypeOccupancy,
   type AccommodationRoom, type AccommodationRoomPayload,
 } from '../hooks/useAccommodationRooms';
+import { useContributionAdminList, type ContributionAdminListItem } from '../hooks/useContributionAdminList';
+import { type Contribution, type ContributionStatus } from '../hooks/useContributions';
+import { useDiscounts } from '../hooks/useDiscounts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
 import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/badge';
+import { Checkbox } from '../components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
+import { PartnerEmailInput } from '../components/PartnerEmailInput';
+import {
+  Pagination, PaginationContent, PaginationItem, PaginationPrevious, PaginationNext, PaginationLink, PaginationEllipsis,
+} from '../components/ui/pagination';
 import { exportAccommodationRoomsPdf } from '../lib/accommodationRoomsPdf';
+
+const CONTRIBUTION_STATUSES: ContributionStatus[] = [
+  'received', 'approving', 'accepted', 'confirmed', 'payed', 'waiting', 'cancelled',
+];
+
+interface RegisterSummaryBucket {
+  total: number;
+  confirmed: number;
+  waiting: number;
+}
+
+interface RegisterSummaryRow {
+  event_id: number;
+  total: RegisterSummaryBucket;
+  leader: RegisterSummaryBucket;
+  follower: RegisterSummaryBucket;
+  couples: RegisterSummaryBucket;
+}
+
+function formatBucket(b: RegisterSummaryBucket | undefined): string {
+  if (!b) return '—';
+  return `${b.total}/${b.confirmed}/${b.waiting}`;
+}
 
 function FestivalRegisterTab() {
   const { accessToken } = useAuth();
@@ -27,6 +62,7 @@ function FestivalRegisterTab() {
   const { eventId } = useParams();
 
   const [events, setEvents] = useState<EventSimple[]>([]);
+  const [summary, setSummary] = useState<Record<number, RegisterSummaryRow>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,10 +71,17 @@ function FestivalRegisterTab() {
     setLoading(true);
     setError(null);
     try {
-      const res = await authFetch(`/api/events/events/${eventId}/detail/`, accessToken);
-      if (!res.ok) throw new Error(`${res.status}`);
-      const data: EventDetail = await res.json();
+      const [detailRes, summaryRes] = await Promise.all([
+        authFetch(`/api/events/events/${eventId}/detail/`, accessToken),
+        authFetch(`/api/events/events/${eventId}/register-summary/`, accessToken),
+      ]);
+      if (!detailRes.ok) throw new Error(`${detailRes.status}`);
+      const data: EventDetail = await detailRes.json();
       setEvents(data.events);
+      if (summaryRes.ok) {
+        const summaryData: RegisterSummaryRow[] = await summaryRes.json();
+        setSummary(Object.fromEntries(summaryData.map(row => [row.event_id, row])));
+      }
     } catch {
       setError(language === 'it' ? 'Errore nel caricamento degli eventi.' : 'Failed to load events.');
     } finally {
@@ -66,12 +109,24 @@ function FestivalRegisterTab() {
                   <TableHead>{language === 'it' ? 'Livello' : 'Level'}</TableHead>
                   <TableHead>{language === 'it' ? 'Sala' : 'Room'}</TableHead>
                   <TableHead>{language === 'it' ? 'Inizio' : 'Start'}</TableHead>
+                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                    {language === 'it' ? 'Totale' : 'Total'}
+                  </TableHead>
+                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                    Leader
+                  </TableHead>
+                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                    Follower
+                  </TableHead>
+                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                    {language === 'it' ? 'Coppie' : 'Couples'}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {events.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center text-gray-400 py-8">
+                    <TableCell colSpan={8} className="text-center text-gray-400 py-8">
                       {language === 'it' ? 'Nessun evento.' : 'No events yet.'}
                     </TableCell>
                   </TableRow>
@@ -91,6 +146,10 @@ function FestivalRegisterTab() {
                         dateStyle: 'short', timeStyle: 'short',
                       })}
                     </TableCell>
+                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.total)}</TableCell>
+                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.leader)}</TableCell>
+                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.follower)}</TableCell>
+                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.couples)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -526,6 +585,454 @@ function AccommodationTab() {
   );
 }
 
+function ContributionDetailDialog({
+  row, festivalId, onClose, onUpdated,
+}: {
+  row: ContributionAdminListItem | null;
+  festivalId: number | null;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
+  const { accessToken } = useAuth();
+  const { language } = useLanguage();
+  const [detail, setDetail] = useState<Contribution | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // The festival's own child events/extra items/memberships — add/remove
+  // and plan reassignment are only ever offered among these, never any
+  // other event or plan in the system.
+  const [festivalChildren, setFestivalChildren] = useState<EventSimple[]>([]);
+  const [festivalExtraItems, setFestivalExtraItems] = useState<EventExtraItem[]>([]);
+  const [festivalMemberships, setFestivalMemberships] = useState<EventMembership[]>([]);
+  const [selectedEventIds, setSelectedEventIds] = useState<Set<number>>(new Set());
+  const [selectedExtraItemIds, setSelectedExtraItemIds] = useState<Set<number>>(new Set());
+  const { discounts: allDiscounts } = useDiscounts(accessToken);
+  const [selectedDiscountIds, setSelectedDiscountIds] = useState<Set<number>>(new Set());
+
+  const [editStatus, setEditStatus] = useState<ContributionStatus>('received');
+  const [editAmount, setEditAmount] = useState('');
+  const [editMembershipId, setEditMembershipId] = useState<number | null>(null);
+  const [editNotes, setEditNotes] = useState('');
+  const [editPartnerEmail, setEditPartnerEmail] = useState('');
+  const [editPartnerId, setEditPartnerId] = useState<number | null>(null);
+
+  const resetEditFields = (data: Contribution) => {
+    setSelectedEventIds(new Set(data.events.map(e => e.id)));
+    setSelectedExtraItemIds(new Set(data.extra_items.map(i => i.id)));
+    setSelectedDiscountIds(new Set(data.discounts.map(d => d.id)));
+    setEditStatus(data.status);
+    setEditAmount(data.amount);
+    setEditMembershipId(data.membership);
+    setEditNotes(data.notes ?? '');
+    setEditPartnerEmail(data.partner?.email ?? data.partner_email ?? '');
+    setEditPartnerId(data.partner?.id ?? null);
+  };
+
+  useEffect(() => {
+    if (!row || !accessToken) { setDetail(null); return; }
+    setLoading(true);
+    setDetail(null);
+    setEditing(false);
+    setSaveError(null);
+    authFetch(`/api/booking/contributions/${row.id}/`, accessToken)
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: Contribution | null) => {
+        setDetail(data);
+        if (data) resetEditFields(data);
+      })
+      .finally(() => setLoading(false));
+  }, [row, accessToken]);
+
+  useEffect(() => {
+    if (!row || !accessToken || !festivalId) return;
+    authFetch(`/api/events/events/${festivalId}/detail/`, accessToken)
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: EventDetail | null) => {
+        if (data) {
+          setFestivalChildren(data.events);
+          setFestivalExtraItems(data.available_extra_items);
+          setFestivalMemberships(data.memberships);
+        }
+      })
+      .catch(() => {});
+  }, [row, accessToken, festivalId]);
+
+  const toggleSet = (set: Set<number>, id: number) => {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  };
+
+  const handleSave = async () => {
+    if (!accessToken || !row) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const res = await authFetch(`/api/booking/contributions/${row.id}/`, accessToken, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          event_ids: Array.from(selectedEventIds),
+          extra_item_ids: Array.from(selectedExtraItemIds),
+          discount_ids: Array.from(selectedDiscountIds),
+          status: editStatus,
+          amount: editAmount,
+          membership_id: editMembershipId,
+          notes: editNotes.trim() === '' ? null : editNotes,
+          partner_id: editPartnerId,
+          partner_email: editPartnerEmail.trim() === '' ? null : editPartnerEmail.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error(JSON.stringify(await res.json().catch(() => ({}))));
+      setDetail(await res.json());
+      setEditing(false);
+      onUpdated();
+    } catch {
+      setSaveError(language === 'it' ? 'Salvataggio non riuscito.' : 'Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    if (detail) resetEditFields(detail);
+    setSaveError(null);
+    setEditing(false);
+  };
+
+  return (
+    <Dialog open={row !== null} onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <div className="flex items-center justify-between gap-4 pr-6">
+            <DialogTitle>{row?.full_name}</DialogTitle>
+            {!editing && detail && (
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <Pencil className="size-3.5 mr-1" />
+                {language === 'it' ? 'Modifica' : 'Edit'}
+              </Button>
+            )}
+          </div>
+        </DialogHeader>
+        {loading || !detail ? (
+          <div className="flex justify-center py-10">
+            <Loader2 className="size-6 animate-spin text-gray-400" />
+          </div>
+        ) : (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs text-gray-500">{language === 'it' ? 'Email' : 'Email'}</p>
+                <p>{row?.email}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Stato' : 'Status'}</p>
+                {editing ? (
+                  <Select value={editStatus} onValueChange={v => setEditStatus(v as ContributionStatus)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {CONTRIBUTION_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Badge variant="outline">{detail.status}</Badge>
+                )}
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Piano' : 'Plan'}</p>
+                {editing ? (
+                  <Select
+                    value={editMembershipId === null ? 'none' : String(editMembershipId)}
+                    onValueChange={v => setEditMembershipId(v === 'none' ? null : Number(v))}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">—</SelectItem>
+                      {festivalMemberships.map(m => (
+                        <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p>{row?.plan ?? '—'}</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Importo' : 'Amount'}</p>
+                {editing ? (
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editAmount}
+                    onChange={e => setEditAmount(e.target.value)}
+                  />
+                ) : (
+                  <p>
+                    {detail.amount}
+                    {detail.discounts.length > 0
+                      ? ` (${language === 'it' ? 'scontato' : 'discounted'}: ${detail.discounted_amount})`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Classi scelte' : 'Chosen classes'}</p>
+              {editing ? (
+                festivalChildren.length === 0 ? (
+                  <p className="text-gray-400">—</p>
+                ) : (
+                  <div className="space-y-1 max-h-48 overflow-y-auto border rounded-md p-2">
+                    {festivalChildren.map(ev => (
+                      <label key={ev.id} className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={selectedEventIds.has(ev.id)}
+                          onCheckedChange={() => setSelectedEventIds(prev => toggleSet(prev, ev.id))}
+                        />
+                        {ev.name}
+                      </label>
+                    ))}
+                  </div>
+                )
+              ) : detail.events.length === 0 ? (
+                <p className="text-gray-400">—</p>
+              ) : (
+                <ul className="list-disc pl-4">
+                  {detail.events.map(e => <li key={e.id}>{e.name}</li>)}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Articoli extra' : 'Extra items'}</p>
+              {editing ? (
+                festivalExtraItems.length === 0 ? (
+                  <p className="text-gray-400">—</p>
+                ) : (
+                  <div className="space-y-1 max-h-48 overflow-y-auto border rounded-md p-2">
+                    {festivalExtraItems.map(item => (
+                      <label key={item.id} className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={selectedExtraItemIds.has(item.id)}
+                          onCheckedChange={() => setSelectedExtraItemIds(prev => toggleSet(prev, item.id))}
+                        />
+                        {language === 'it' ? item.name_it : item.name_en}
+                      </label>
+                    ))}
+                  </div>
+                )
+              ) : detail.extra_items.length === 0 ? (
+                <p className="text-gray-400">—</p>
+              ) : (
+                <ul className="list-disc pl-4">
+                  {detail.extra_items.map(i => (
+                    <li key={i.id}>{language === 'it' ? i.name_it : i.name_en}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Sconti' : 'Discounts'}</p>
+              {editing ? (
+                allDiscounts.length === 0 ? (
+                  <p className="text-gray-400">—</p>
+                ) : (
+                  <div className="space-y-1 max-h-48 overflow-y-auto border rounded-md p-2">
+                    {allDiscounts.map(d => (
+                      <label key={d.id} className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={selectedDiscountIds.has(d.id)}
+                          onCheckedChange={() => setSelectedDiscountIds(prev => toggleSet(prev, d.id))}
+                        />
+                        {d.name_ext || d.name}
+                      </label>
+                    ))}
+                  </div>
+                )
+              ) : detail.discounts.length === 0 ? (
+                <p className="text-gray-400">—</p>
+              ) : (
+                <ul className="list-disc pl-4">
+                  {detail.discounts.map(d => <li key={d.id}>{d.name}</li>)}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Partner' : 'Partner'}</p>
+              {editing ? (
+                <PartnerEmailInput
+                  value={editPartnerEmail}
+                  onChange={setEditPartnerEmail}
+                  onResolved={setEditPartnerId}
+                  accessToken={accessToken}
+                  language={language}
+                />
+              ) : detail.partner || detail.partner_email ? (
+                <p>
+                  {detail.partner
+                    ? `${detail.partner.first_name} ${detail.partner.last_name} (${detail.partner.email})`
+                    : detail.partner_email}
+                </p>
+              ) : (
+                <p className="text-gray-400">—</p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs text-gray-500 mb-1">{language === 'it' ? 'Note' : 'Notes'}</p>
+              {editing ? (
+                <Textarea value={editNotes} onChange={e => setEditNotes(e.target.value)} />
+              ) : detail.notes ? (
+                <p className="whitespace-pre-wrap">{detail.notes}</p>
+              ) : (
+                <p className="text-gray-400">—</p>
+              )}
+            </div>
+
+            {editing && (
+              <>
+                {saveError && <p className="text-sm text-red-500">{saveError}</p>}
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button variant="outline" onClick={handleCancelEdit} disabled={saving}>
+                    {language === 'it' ? 'Annulla' : 'Cancel'}
+                  </Button>
+                  <Button onClick={handleSave} disabled={saving}>
+                    {saving && <Loader2 className="size-4 mr-2 animate-spin" />}
+                    {language === 'it' ? 'Salva' : 'Save'}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FestivalBookingsTab() {
+  const { accessToken } = useAuth();
+  const { language } = useLanguage();
+  const { eventId } = useParams();
+  const numericEventId: number | '' = eventId ? Number(eventId) : '';
+
+  const [page, setPage] = useState(1);
+  const [selectedRow, setSelectedRow] = useState<ContributionAdminListItem | null>(null);
+
+  const { results: contributions, count, totalPages, loading, error, refetch } = useContributionAdminList(
+    accessToken, page, { event: numericEventId },
+  );
+
+  const goTo = (p: number) => setPage(Math.max(1, Math.min(p, totalPages)));
+
+  const pageNumbers = (): (number | 'ellipsis')[] => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    if (page <= 4) return [1, 2, 3, 4, 5, 'ellipsis', totalPages];
+    if (page >= totalPages - 3) return [1, 'ellipsis', ...Array.from({ length: 5 }, (_, i) => totalPages - 4 + i)];
+    return [1, 'ellipsis', page - 1, page, page + 1, 'ellipsis', totalPages];
+  };
+
+  return (
+    <div className="container mx-auto px-4 py-8">
+      <Card>
+        <CardContent className="pt-6 space-y-4">
+          {loading ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="size-6 animate-spin text-gray-400" />
+            </div>
+          ) : error ? (
+            <p className="text-sm text-red-500">{error}</p>
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{language === 'it' ? 'Nome' : 'Name'}</TableHead>
+                    <TableHead>{language === 'it' ? 'Email' : 'Email'}</TableHead>
+                    <TableHead>{language === 'it' ? 'Piano' : 'Plan'}</TableHead>
+                    <TableHead>{language === 'it' ? 'Stato' : 'Status'}</TableHead>
+                    <TableHead>{language === 'it' ? 'Data' : 'Date'}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {contributions.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center text-gray-400 py-8">
+                        {language === 'it' ? 'Nessuna prenotazione.' : 'No bookings yet.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : contributions.map(row => (
+                    <TableRow
+                      key={row.id}
+                      className="cursor-pointer hover:bg-gray-50"
+                      onClick={() => setSelectedRow(row)}
+                    >
+                      <TableCell className="font-medium">{row.full_name}</TableCell>
+                      <TableCell className="text-sm text-gray-500">{row.email}</TableCell>
+                      <TableCell className="text-sm text-gray-500">{row.plan ?? '—'}</TableCell>
+                      <TableCell><Badge variant="outline">{row.status}</Badge></TableCell>
+                      <TableCell className="text-sm text-gray-500">
+                        {new Date(row.date).toLocaleDateString(language === 'it' ? 'it-IT' : 'en-GB')}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2">
+                  <p className="text-sm text-gray-500">
+                    {language === 'it' ? `${count} prenotazioni totali` : `${count} bookings total`}
+                  </p>
+                  <Pagination>
+                    <PaginationContent>
+                      <PaginationItem>
+                        <PaginationPrevious
+                          onClick={() => goTo(page - 1)}
+                          className={page === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                        />
+                      </PaginationItem>
+                      {pageNumbers().map((n, i) =>
+                        n === 'ellipsis' ? (
+                          <PaginationItem key={`ellipsis-${i}`}><PaginationEllipsis /></PaginationItem>
+                        ) : (
+                          <PaginationItem key={n}>
+                            <PaginationLink isActive={n === page} onClick={() => goTo(n)} className="cursor-pointer">
+                              {n}
+                            </PaginationLink>
+                          </PaginationItem>
+                        )
+                      )}
+                      <PaginationItem>
+                        <PaginationNext
+                          onClick={() => goTo(page + 1)}
+                          className={page === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <ContributionDetailDialog
+        row={selectedRow}
+        festivalId={numericEventId === '' ? null : numericEventId}
+        onClose={() => setSelectedRow(null)}
+        onUpdated={refetch}
+      />
+    </div>
+  );
+}
+
 export function FestivalManagePage() {
   const { language } = useLanguage();
 
@@ -535,6 +1042,7 @@ export function FestivalManagePage() {
         <TabsList className="container mx-auto">
           <TabsTrigger value="register">{language === 'it' ? 'Registri' : 'Register'}</TabsTrigger>
           <TabsTrigger value="accommodation">{language === 'it' ? 'Camere' : 'Accommodation'}</TabsTrigger>
+          <TabsTrigger value="bookings">{language === 'it' ? 'Prenotazioni' : 'Bookings'}</TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="register">
@@ -542,6 +1050,9 @@ export function FestivalManagePage() {
       </TabsContent>
       <TabsContent value="accommodation">
         <AccommodationTab />
+      </TabsContent>
+      <TabsContent value="bookings">
+        <FestivalBookingsTab />
       </TabsContent>
     </Tabs>
   );

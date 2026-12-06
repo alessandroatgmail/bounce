@@ -39,9 +39,7 @@ export async function submitFreeFestivalRegistration({
   perEventRoleIds,
   sharedPartner,
   partnerEmail,
-  partnerId,
   perEventPartnerEmails,
-  perEventPartnerIds,
   accommodationExtraItemId,
   accommodationRoomType,
   roommateEmails,
@@ -56,9 +54,7 @@ export async function submitFreeFestivalRegistration({
   perEventRoleIds: Record<number, string>;
   sharedPartner: boolean;
   partnerEmail: string;
-  partnerId: number | null;
   perEventPartnerEmails: Record<number, string>;
-  perEventPartnerIds: Record<number, number | null>;
   accommodationExtraItemId: number | '';
   accommodationRoomType: AccommodationRoomType | '';
   roommateEmails: string[];
@@ -75,7 +71,7 @@ export async function submitFreeFestivalRegistration({
       // registration, so nothing is resubmitted for it. The backend
       // preserves whatever it already has when these come in null.
       if (ev.already_booked) {
-        return { event_id: ev.id, role_id: null, partner_id: null, partner_email: '' };
+        return { event_id: ev.id, role_id: null, partner_email: '' };
       }
       return {
         event_id: ev.id,
@@ -84,9 +80,10 @@ export async function submitFreeFestivalRegistration({
         role_id: !eventHasRoles(ev) ? null : isFlexible
           ? (perEventRoleIds[ev.id] ? Number(perEventRoleIds[ev.id]) : null)
           : (selectedRoleId ? Number(selectedRoleId) : null),
-        partner_id: sharedPartner ? partnerId : (perEventPartnerIds[ev.id] ?? null),
-        // Sent alongside partner_id so the backend can still flag a
-        // typo'd/unregistered email even if it never resolved to an id.
+        // Only the raw email is ever sent — the backend is the sole
+        // authority on resolving it to an account, and never links the
+        // partner's own Booking until that person registers themselves
+        // (see FreeFestivalContributionSerializer.create()).
         partner_email: sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? ''),
       };
     }),

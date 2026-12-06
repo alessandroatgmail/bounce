@@ -26,10 +26,12 @@ from datetime import timedelta
 from django.core import mail
 from django.utils import timezone
 from rest_framework import status as http_status
+from rest_framework.test import APIClient
 
 from booking.models import Booking, Contribution
 from event.models import Event, EventType, PartnerRole
 from membership.models import Membership
+from users.models import User
 from utils.mock_event import make_event_payload
 from utils.mock_event_type import make_event_type_payload
 
@@ -342,70 +344,46 @@ class TestFreeFestivalPerEventPartner:
         assert response.status_code == http_status.HTTP_201_CREATED
         booking_with_partner = Booking.objects.get(user=student_user, event=children[0])
         booking_without_partner = Booking.objects.get(user=student_user, event=children[1])
-        assert booking_with_partner.partner_id == partner_user.pk
+        # Named by resolved id, but partner_user hasn't registered for this
+        # event themselves — only partner_email is stored at this point
+        # (case 2, TestFreeFestivalPartnerLinksWhenTheyRegisterLater, is
+        # what sets the FK).
+        assert booking_with_partner.partner_email == partner_user.email
+        assert booking_with_partner.partner_id is None
         assert booking_without_partner.partner_id is None
+        assert booking_without_partner.partner_email is None
 
-    def test_partner_already_booked_for_event_returns_400(
-        self, student_client, student_user, partner_client, partner_user, world_data,
+    def test_error_is_scoped_to_the_offending_entry_only(
+        self, student_client, student_user, partner_client, partner_user, subject_user, world_data,
     ):
-        """Booking a partner who already independently holds the SAME role
-        for that event is rejected — two Leaders (or two Followers) can't
-        be paired. A complementary role on an existing, unpaired booking
-        is allowed to merge instead (see TestFreeFestivalPartnerMerge)."""
+        """The already-has-a-partner check runs per entry (not once across
+        the whole list), so the response must say which entry is the
+        problem instead of one flat message for the whole event_ids list —
+        otherwise the frontend can't tell which chosen class to flag (the
+        rejection case itself is covered by
+        TestFreeFestivalPartnerAlreadyPaired; a same-role clash no longer
+        rejects at all — see TestFreeFestivalIncongruentRoleIsAutoCorrected)."""
         m = make_membership(max_events=2)
         festival, children = make_free_festival(m, n_children=2)
         leader = PartnerRole.objects.get_or_create(name="Leader")[0]
         follower = PartnerRole.objects.get_or_create(name="Follower")[0]
         festival.event_type.partner_roles.set([leader, follower])
+        # partners=2 so the plain single-event endpoint (used below to set
+        # up a pre-existing partnered booking) accepts a partner_id too.
+        festival.event_type.partners = 2
+        festival.event_type.save()
 
-        # Partner already has their own booking for one of the festival's
-        # child events, as Leader — booked independently, outside this
-        # festival.
+        # Partner is already paired with a third user (subject_user) on
+        # children[0] — booked outside this festival.
         other_membership = make_membership(max_events=1)
         setup_response = partner_client.post(
             "/api/booking/my-memberships/",
-            {"membership_id": other_membership.pk, "event_id": children[0].id, "role_id": leader.pk},
-            format="json",
-        )
-        assert setup_response.status_code == http_status.HTTP_201_CREATED
-
-        response = student_client.post(
-            LIST_URL,
             {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
-                    entry(children[1]),
-                ],
+                "membership_id": other_membership.pk, "event_id": children[0].id,
+                "role_id": follower.pk, "partner_id": subject_user.pk,
             },
             format="json",
         )
-
-        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
-        assert Contribution.objects.filter(user=student_user).count() == 0
-
-    def test_error_is_scoped_to_the_offending_entry_only(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        """The double-booking check runs per entry (not once across the
-        whole list), so the response must say which entry is the problem
-        instead of one flat message for the whole event_ids list —
-        otherwise the frontend can't tell which chosen class to flag. The
-        conflict itself is a same-role clash (see
-        test_partner_already_booked_for_event_returns_400): a complementary
-        role would merge instead of error."""
-        m = make_membership(max_events=2)
-        festival, children = make_free_festival(m, n_children=2)
-        leader = PartnerRole.objects.get_or_create(name="Leader")[0]
-        follower = PartnerRole.objects.get_or_create(name="Follower")[0]
-        festival.event_type.partner_roles.set([leader, follower])
-
-        other_membership = make_membership(max_events=1)
-        setup_response = partner_client.post(
-            "/api/booking/my-memberships/",
-            {"membership_id": other_membership.pk, "event_id": children[0].id, "role_id": leader.pk},
-            format="json",
-        )
         assert setup_response.status_code == http_status.HTTP_201_CREATED
 
         response = student_client.post(
@@ -414,7 +392,7 @@ class TestFreeFestivalPerEventPartner:
                 "membership_id": m.pk, "event_id": festival.id,
                 "event_ids": [
                     entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
-                    entry(children[1], role_id=leader.pk, partner_id=partner_user.pk),
+                    entry(children[1], role_id=leader.pk),
                 ],
             },
             format="json",
@@ -427,26 +405,33 @@ class TestFreeFestivalPerEventPartner:
         assert errors[1] == {}
 
     def test_every_offending_entry_is_reported_not_just_the_first(
-        self, student_client, student_user, partner_client, partner_user, world_data,
+        self, student_client, student_user, partner_client, partner_user, subject_user, world_data,
     ):
         """Two separately-conflicting entries must both come back flagged
         — the old implementation raised on the first match and silently
-        never looked at the rest. Both conflicts are same-role clashes
-        (see test_partner_already_booked_for_event_returns_400)."""
+        never looked at the rest. Both conflicts are the partner already
+        being paired with a third user (subject_user) for that class (see
+        TestFreeFestivalPartnerAlreadyPaired)."""
         m = make_membership(max_events=2)
         festival, children = make_free_festival(m, n_children=2)
         leader = PartnerRole.objects.get_or_create(name="Leader")[0]
         follower = PartnerRole.objects.get_or_create(name="Follower")[0]
         festival.event_type.partner_roles.set([leader, follower])
+        festival.event_type.partners = 2
+        festival.event_type.save()
 
-        # Partner already independently booked as Leader on BOTH children
-        # — two separate single-event bookings, unrelated to this festival.
+        # Partner already paired with a third user (subject_user) on BOTH
+        # children — two separate single-event bookings, unrelated to this
+        # festival.
         other_membership_1 = make_membership(max_events=1)
         other_membership_2 = make_membership(max_events=1)
         for other_membership, child in [(other_membership_1, children[0]), (other_membership_2, children[1])]:
             setup_response = partner_client.post(
                 "/api/booking/my-memberships/",
-                {"membership_id": other_membership.pk, "event_id": child.id, "role_id": leader.pk},
+                {
+                    "membership_id": other_membership.pk, "event_id": child.id,
+                    "role_id": follower.pk, "partner_id": subject_user.pk,
+                },
                 format="json",
             )
             assert setup_response.status_code == http_status.HTTP_201_CREATED
@@ -518,17 +503,18 @@ class TestFreeFestivalRoleRequired:
         assert response.status_code == http_status.HTTP_201_CREATED
 
 
-# ── Pairing with a partner who already independently holds that class ──────
+# ── Naming a partner who already has a partner elsewhere is still rejected ──
 
-class TestFreeFestivalPartnerMerge:
-    """Corrected rule: a partner who already has their own, unpaired
-    booking for the chosen child event isn't rejected outright — as long
-    as their existing role is the complement of the one offered here (or
-    they have no role at all yet), the new booking merges into their
-    existing row instead of being treated as a double-booking. Rejection
-    is reserved for an existing booking that already has its own partner,
-    or whose role conflicts (see test_partner_already_booked_for_event_returns_400
-    above)."""
+class TestFreeFestivalPartnerAlreadyPaired:
+    """A partner who already independently holds their own booking for
+    the chosen child event is no longer merged into (this endpoint never
+    writes to the partner's own Booking — see
+    TestFreeFestivalUnresolvedPartnerEmailIsAccepted and
+    TestFreeFestivalPartnerLinksWhenTheyRegisterLater). This is the one
+    remaining case still rejected up front: naming someone who's already
+    paired with a third person for that class — a validate()-side check
+    against their existing booking, independent of anything this endpoint
+    writes."""
 
     def setup_festival_with_roles(self, max_events=2, n_children=2):
         m = make_membership(max_events=max_events)
@@ -541,48 +527,6 @@ class TestFreeFestivalPartnerMerge:
         festival.event_type.partners = 2
         festival.event_type.save()
         return m, festival, children, leader, follower
-
-    def test_merges_into_existing_unpaired_booking_with_complementary_role(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        m, festival, children, leader, follower = self.setup_festival_with_roles()
-
-        # Partner already independently booked children[0] as Follower,
-        # with no partner of their own — booked outside this festival.
-        other_membership = make_membership(max_events=1)
-        setup_response = partner_client.post(
-            "/api/booking/my-memberships/",
-            {"membership_id": other_membership.pk, "event_id": children[0].id, "role_id": follower.pk},
-            format="json",
-        )
-        assert setup_response.status_code == http_status.HTTP_201_CREATED
-
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
-                    entry(children[1], role_id=leader.pk, partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
-
-        assert response.status_code == http_status.HTTP_201_CREATED
-        # Still a single booking row for the partner on the pre-existing
-        # event — merged, not duplicated.
-        assert Booking.objects.filter(user=partner_user, event=children[0]).count() == 1
-        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
-        assert partner_booking.role_id == follower.pk
-        assert partner_booking.partner_id == student_user.pk
-        assert partner_booking.partner_role_id == leader.pk
-        assert partner_booking.couple is True
-        student_booking = Booking.objects.get(user=student_user, event=children[0])
-        assert student_booking.role_id == leader.pk
-        assert student_booking.partner_id == partner_user.pk
-        assert student_booking.partner_role_id == follower.pk
-        assert student_booking.couple is True
 
     def test_rejects_partner_who_already_has_a_partner(
         self, student_client, student_user, partner_client, partner_user, subject_user, world_data,
@@ -618,352 +562,61 @@ class TestFreeFestivalPartnerMerge:
         assert response.status_code == http_status.HTTP_400_BAD_REQUEST
         assert Contribution.objects.filter(user=student_user).count() == 0
 
-    def test_partners_own_later_registration_does_not_overwrite_the_existing_role(
+
+# ── A same-role clash with the partner is auto-corrected, not rejected ──────
+
+class TestFreeFestivalIncongruentRoleIsAutoCorrected:
+    """Naming a partner who already independently holds the SAME role for
+    this event (e.g. both Leaders) no longer rejects the whole
+    registration (see the old behaviour this replaces, previously covered
+    by a now-removed test in TestFreeFestivalPerEventPartner) — the
+    submitter's own role for that entry is silently swapped to whichever
+    role actually complements the partner's, and registration proceeds
+    normally. The partner's own booking is left untouched, same as any
+    other already-registered partner (see TestFreeFestivalPartnerAlreadyPaired)."""
+
+    def test_same_role_as_partner_is_corrected_to_the_complementary_role(
         self, student_client, student_user, partner_client, partner_user, world_data,
     ):
-        """The partner's booking already got "Follower" from the original
-        pairing. When they later register themselves for the festival and
-        resubmit this same (already locked/pre-selected on the frontend)
-        class — even if that submission names a conflicting role_id, e.g.
-        because the UI applied its single shared role to every selected
-        class — the existing role must not be clobbered."""
-        m, festival, children, leader, follower = self.setup_festival_with_roles()
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+        leader = PartnerRole.objects.get_or_create(name="Leader")[0]
+        follower = PartnerRole.objects.get_or_create(name="Follower")[0]
+        festival.event_type.partner_roles.set([leader, follower])
 
+        # Partner already independently booked as Leader for this event.
+        other_membership = make_membership(max_events=1)
+        setup_response = partner_client.post(
+            "/api/booking/my-memberships/",
+            {"membership_id": other_membership.pk, "event_id": children[0].id, "role_id": leader.pk},
+            format="json",
+        )
+        assert setup_response.status_code == http_status.HTTP_201_CREATED
+
+        # Student also picks Leader for this entry — a clash, since the
+        # partner is already Leader too. children[1] shares the same
+        # event_type as the festival (see make_free_festival), so it also
+        # requires a role even though it has no partner of its own.
         response = student_client.post(
             LIST_URL,
             {
                 "membership_id": m.pk, "event_id": festival.id,
                 "event_ids": [
                     entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
-                    entry(children[1], role_id=leader.pk, partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
-        assert response.status_code == http_status.HTTP_201_CREATED
-        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
-        assert partner_booking.role_id == follower.pk
-
-        # Pre-seeded on both children[0] and children[1] (see above), so
-        # partner's own plan has to cover both for this registration to
-        # go through at all.
-        partner_membership = make_membership(max_events=2)
-        festival.memberships.add(partner_membership)
-        response2 = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": partner_membership.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], role_id=leader.pk),
                     entry(children[1], role_id=leader.pk),
                 ],
             },
             format="json",
         )
 
-        assert response2.status_code == http_status.HTTP_201_CREATED
-        partner_booking.refresh_from_db()
-        assert partner_booking.role_id == follower.pk
-
-    def test_partners_own_later_registration_can_omit_the_already_set_role(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        """Once the partner already holds a role for this class (from the
-        earlier pairing), their own later registration can resubmit it
-        without a role_id at all — this confirms an existing booking, not
-        a fresh choice, so the usual "you must specify a role" check
-        doesn't apply."""
-        m, festival, children, leader, follower = self.setup_festival_with_roles()
-
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
-                    entry(children[1], role_id=leader.pk, partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
         assert response.status_code == http_status.HTTP_201_CREATED
-
-        # Pre-seeded on both children[0] and children[1] (see above), so
-        # partner's own plan has to cover both for this registration to
-        # go through at all.
-        partner_membership = make_membership(max_events=2)
-        festival.memberships.add(partner_membership)
-        response2 = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": partner_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[0]), entry(children[1])],
-            },
-            format="json",
-        )
-
-        assert response2.status_code == http_status.HTTP_201_CREATED
+        student_booking = Booking.objects.get(user=student_user, event=children[0])
+        # Corrected to Follower, not the Leader actually submitted.
+        assert student_booking.role_id == follower.pk
+        assert student_booking.partner_email == partner_user.email
+        # The partner's own, already-existing booking is untouched.
         partner_booking = Booking.objects.get(user=partner_user, event=children[0])
-        assert partner_booking.role_id == follower.pk
-
-
-# ── Pairing a partner can't push them past their own plan's class limit ────
-
-class TestFreeFestivalPartnerPlanLimit:
-    """A partner's own free-festival contribution only ever covers
-    membership.max_events chosen classes. Pairing them on a class they
-    didn't already choose themselves — not a merge, since there's no
-    existing booking for that class — must not silently let them attend
-    more classes than their own plan paid for."""
-
-    def test_partner_at_plan_limit_for_new_class_returns_400(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        partner_membership = make_membership(max_events=2)
-        festival, children = make_free_festival(partner_membership, n_children=3)
-
-        # Partner books their own 2-class plan for this festival, choosing
-        # children[0] and children[1] — leaving children[2] unbooked.
-        setup_response = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": partner_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[0]), entry(children[1])],
-            },
-            format="json",
-        )
-        assert setup_response.status_code == http_status.HTTP_201_CREATED
-
-        # Student pairs with the partner on children[2] — a class the
-        # partner never chose — which would bring their total to 3,
-        # beyond their own plan's cap of 2.
-        student_membership = make_membership(max_events=1)
-        festival.memberships.add(student_membership)
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": student_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[2], partner_id=partner_user.pk)],
-            },
-            format="json",
-        )
-
-        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
-        errors = response.data["event_ids"]
-        assert "partner_id" in errors[0]
-        assert Contribution.objects.filter(user=student_user).count() == 0
-
-    def test_plan_limit_is_scoped_to_this_festival(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        """A partner already maxed out on a DIFFERENT festival's plan must
-        not be blocked from being paired on this one — the chosen-class
-        count is scoped to the festival being booked, not global."""
-        other_membership = make_membership(max_events=1)
-        other_festival, other_children = make_free_festival(other_membership, n_children=1)
-        setup_response = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": other_membership.pk, "event_id": other_festival.id,
-                "event_ids": [entry(other_children[0])],
-            },
-            format="json",
-        )
-        assert setup_response.status_code == http_status.HTTP_201_CREATED
-
-        student_membership = make_membership(max_events=1)
-        festival, children = make_free_festival(student_membership, n_children=1)
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": student_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[0], partner_id=partner_user.pk)],
-            },
-            format="json",
-        )
-
-        assert response.status_code == http_status.HTTP_201_CREATED
-
-    def test_plan_limit_respects_an_admin_removed_booking(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        """An admin can pull a user out of one of their chosen classes
-        directly (deleting the Booking row) without touching the
-        contribution itself — that must free up the slot again, so the
-        check has to count actual bookings, not contribution.events."""
-        partner_membership = make_membership(max_events=2)
-        festival, children = make_free_festival(partner_membership, n_children=3)
-
-        setup_response = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": partner_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[0]), entry(children[1])],
-            },
-            format="json",
-        )
-        assert setup_response.status_code == http_status.HTTP_201_CREATED
-
-        # Admin removes the partner from children[1] directly.
-        Booking.objects.filter(user=partner_user, event=children[1]).delete()
-
-        student_membership = make_membership(max_events=1)
-        festival.memberships.add(student_membership)
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": student_membership.pk, "event_id": festival.id,
-                "event_ids": [entry(children[2], partner_id=partner_user.pk)],
-            },
-            format="json",
-        )
-
-        assert response.status_code == http_status.HTTP_201_CREATED
-
-
-class TestFreeFestivalPreSeededBookingsCountTowardOwnMaxEvents:
-    """A booking pre-seeded by someone else's partner naming has no
-    Contribution of its own yet (see FreeFestivalContributionSerializer
-    .create()) — but once the pre-seeded user registers themselves,
-    picking a whole different set of classes without ever mentioning
-    the ones they're already seated in must not let them end up
-    attending more classes than their own plan paid for."""
-
-    def test_own_registration_omitting_pre_seeded_classes_still_respects_the_cap(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        m = make_membership(max_events=4)
-        festival, children = make_free_festival(m, n_children=8)
-
-        # User A books the first 4 classes, naming B as partner on every
-        # one — B ends up with 4 pre-seeded bookings, no Contribution yet.
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], partner_id=partner_user.pk),
-                    entry(children[1], partner_id=partner_user.pk),
-                    entry(children[2], partner_id=partner_user.pk),
-                    entry(children[3], partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
-        assert response.status_code == http_status.HTTP_201_CREATED
-        assert Booking.objects.filter(user=partner_user, contribution__isnull=True).count() == 4
-
-        # User B then books themselves, choosing the last 4 classes — a
-        # different set, never mentioning the 4 they're already seated
-        # in. Their real total would be 8 under a 4-class plan.
-        response2 = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[4]), entry(children[5]),
-                    entry(children[6]), entry(children[7]),
-                ],
-            },
-            format="json",
-        )
-
-        assert response2.status_code == http_status.HTTP_400_BAD_REQUEST
-        assert Contribution.objects.filter(user=partner_user).count() == 0
-
-
-class TestFreeFestivalOwnRegistrationCannotChangeExistingPartner:
-    """Someone else's earlier registration can pre-seed this user's
-    partner for a class (contribution=None — see create()). Their own
-    later registration is free to confirm that same class, but naming a
-    DIFFERENT partner for it must be rejected, not silently ignored."""
-
-    def test_different_partner_for_an_already_paired_class_returns_400(
-        self, student_client, student_user, partner_client, partner_user, subject_user, world_data,
-    ):
-        m = make_membership(max_events=4)
-        festival, children = make_free_festival(m, n_children=4)
-
-        # User A books all 4 classes, naming B as partner on every one —
-        # B ends up pre-seeded (no Contribution yet) with partner=A on
-        # all 4.
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], partner_id=partner_user.pk),
-                    entry(children[1], partner_id=partner_user.pk),
-                    entry(children[2], partner_id=partner_user.pk),
-                    entry(children[3], partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
-        assert response.status_code == http_status.HTTP_201_CREATED
-
-        # User B books themselves for the same 4 classes — covering every
-        # pre-seeded class, so that check passes — but names a different
-        # partner (C) on two of them instead of confirming A.
-        response2 = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], partner_id=subject_user.pk),
-                    entry(children[1], partner_id=subject_user.pk),
-                    entry(children[2]),
-                    entry(children[3]),
-                ],
-            },
-            format="json",
-        )
-
-        assert response2.status_code == http_status.HTTP_400_BAD_REQUEST
-        assert Contribution.objects.filter(user=partner_user).count() == 0
-
-    def test_resubmitting_with_the_same_partner_as_already_assigned_succeeds(
-        self, student_client, student_user, partner_client, partner_user, world_data,
-    ):
-        """The positive counterpart to the rejection above — explicitly
-        resending the SAME partner (rather than the null the real
-        frontend sends for an already-booked class) must still succeed,
-        not be mistaken for a conflicting change."""
-        m = make_membership(max_events=4)
-        festival, children = make_free_festival(m, n_children=4)
-
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], partner_id=partner_user.pk),
-                    entry(children[1], partner_id=partner_user.pk),
-                    entry(children[2], partner_id=partner_user.pk),
-                    entry(children[3], partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
-        assert response.status_code == http_status.HTTP_201_CREATED
-
-        response2 = partner_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], partner_id=student_user.pk),
-                    entry(children[1], partner_id=student_user.pk),
-                    entry(children[2], partner_id=student_user.pk),
-                    entry(children[3], partner_id=student_user.pk),
-                ],
-            },
-            format="json",
-        )
-
-        assert response2.status_code == http_status.HTTP_201_CREATED
-        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
-        assert partner_booking.partner_id == student_user.pk
+        assert partner_booking.role_id == leader.pk
 
 
 # ── A chosen child event can't be one the student is already booked for ─────
@@ -1008,11 +661,11 @@ class TestFreeFestivalChildAlreadyBooked:
 # ── Naming a partner also books the partner on that event ────────────────────
 
 class TestFreeFestivalPartnerBooking:
-    """Naming a partner for a child event books the partner on it too —
-    a plain Booking (no mirrored Contribution: the partner isn't the one
-    paying), with the two Bookings pointing at each other via
-    role/partner_role, same as the mutual-pairing convention used
-    elsewhere (see book_events_for_contribution). Pairing the same
+    """Naming a partner for a child event sets the partner fields
+    (partner/role/partner_role/couple) on the booker's own Booking only
+    — no Booking is created for the partner themselves (see
+    TestFreeFestivalUnresolvedPartnerEmailIsAccepted and
+    TestFreeFestivalPartnerLinksWhenTheyRegisterLater). Pairing the same
     partner across several events still sends them a single combined
     email, not one per event — same "one email however many events"
     rule as create_partner_contributions_for_user's activation hook."""
@@ -1025,37 +678,6 @@ class TestFreeFestivalPartnerBooking:
         festival.event_type.partner_roles.set([leader, follower])
         return m, festival, children, leader, follower
 
-    def test_partner_gets_their_own_booking_not_a_contribution(
-        self, student_client, student_user, partner_user, world_data,
-    ):
-        m, festival, children, leader, follower = self.make_festival_with_roles()
-
-        response = student_client.post(
-            LIST_URL,
-            {
-                "membership_id": m.pk, "event_id": festival.id,
-                "event_ids": [
-                    entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
-                    entry(children[1], role_id=leader.pk, partner_id=partner_user.pk),
-                ],
-            },
-            format="json",
-        )
-
-        assert response.status_code == http_status.HTTP_201_CREATED
-        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
-        assert partner_booking.partner_id == student_user.pk
-        assert partner_booking.role_id == follower.pk
-        assert partner_booking.partner_role_id == leader.pk
-        assert partner_booking.contribution_id is None
-        assert partner_booking.couple is True
-        student_booking = Booking.objects.get(user=student_user, event=children[0])
-        assert student_booking.role_id == leader.pk
-        assert student_booking.partner_id == partner_user.pk
-        assert student_booking.partner_role_id == follower.pk
-        assert student_booking.couple is True
-        assert Contribution.objects.filter(user=partner_user).count() == 0
-
     def test_students_own_booking_merges_partner_even_if_a_stray_booking_pre_existed(
         self, student_client, student_user, partner_user, world_data,
     ):
@@ -1063,8 +685,7 @@ class TestFreeFestivalPartnerBooking:
         outside this contribution (e.g. leftover admin/legacy data) —
         get_or_create's defaults are silently ignored in that case, so the
         partner/role this registration asks for must still be applied
-        explicitly to the student's own booking too, not just the
-        partner's (see TestFreeFestivalPartnerMerge for that side)."""
+        explicitly to the student's own booking too."""
         m, festival, children, leader, follower = self.make_festival_with_roles()
         Booking.objects.create(user=student_user, event=children[0])
 
@@ -1082,9 +703,13 @@ class TestFreeFestivalPartnerBooking:
 
         assert response.status_code == http_status.HTTP_201_CREATED
         student_booking = Booking.objects.get(user=student_user, event=children[0])
-        assert student_booking.partner_id == partner_user.pk
+        # partner_user hasn't registered for this event themselves, so
+        # only partner_email is set at this point (see
+        # TestFreeFestivalPartnerLinksWhenTheyRegisterLater for case 2).
+        assert student_booking.partner_email == partner_user.email
+        assert student_booking.partner_id is None
         assert student_booking.role_id == leader.pk
-        assert student_booking.couple is True
+        assert student_booking.couple is False
         assert student_booking.contribution is not None
 
     def test_same_partner_across_events_gets_one_combined_email(
@@ -1139,17 +764,21 @@ class TestFreeFestivalPartnerBooking:
         assert "Alice Booker" in partner_email.body
 
 
-# ── An unresolvable partner email must not be silently dropped ──────────────
+# ── On this endpoint, a partner_email with no matching account is allowed ──
 
-class TestFreeFestivalInvalidPartnerEmail:
-    """The frontend resolves an email to a partner_id client-side, but
-    sends the raw email too — if resolution failed (typo, unregistered
-    account) partner_id comes through null while partner_email still
-    carries what the student typed. That must be validated server-side
-    (same rule as the base serializer's partner_email), not silently
-    booked without a partner."""
+class TestFreeFestivalUnresolvedPartnerEmailIsAccepted:
+    """A student can name a partner purely by email on this endpoint,
+    even if nobody is registered with it yet — no longer rejected. Only
+    the student's own Booking is created, carrying partner_email for
+    admin to resolve later (see TestFreeFestivalPartnerBooking for the
+    case where partner_id *does* resolve, which still creates a
+    mirrored Booking for the partner). No Booking placeholder and no
+    account are created for the unresolved email. This relaxation is
+    specific to this endpoint; the regular/fixed-choice
+    UserContributionSerializer path is unchanged and still requires
+    partner_email to resolve."""
 
-    def test_unresolvable_partner_email_returns_400(
+    def test_unresolved_partner_email_is_accepted(
         self, student_client, student_user, world_data,
     ):
         m = make_membership(max_events=2)
@@ -1170,8 +799,188 @@ class TestFreeFestivalInvalidPartnerEmail:
             format="json",
         )
 
-        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
-        assert Contribution.objects.count() == 0
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert Contribution.objects.filter(user=student_user).count() == 1
+
+    def test_only_the_students_own_booking_is_created(
+        self, student_client, student_user, world_data,
+    ):
+        """No placeholder Booking is created for the unresolved partner
+        (unlike the partner_id-resolves case) — capacity on the
+        partner's side is only consumed once they actually register
+        themselves."""
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": None,
+                        "partner_id": None, "partner_email": "nope@nowhere.com",
+                    },
+                    entry(children[1]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert Booking.objects.filter(event=children[0]).count() == 1
+        student_booking = Booking.objects.get(user=student_user, event=children[0])
+        assert student_booking.partner_email == "nope@nowhere.com"
+        assert student_booking.partner_id is None
+        assert User.objects.filter(email="nope@nowhere.com").exists() is False
+
+
+# ── The invited partner later registering themselves links both sides ──────
+
+class TestFreeFestivalPartnerLinksWhenTheyRegisterLater:
+    """Mirrors the activation-hook pattern used for the fixed-choice path
+    (create_partner_contributions_for_user matching Contribution.partner_email
+    on account activation), but here the match happens when the invited
+    partner makes their own book-free-festival registration for the same
+    class — no account-activation hook involved, since the endpoint itself
+    is where the match can be made. Nobody writes a Booking for the other
+    side ahead of time (see TestFreeFestivalUnresolvedPartnerEmailIsAccepted
+    above) — only this later registration reconciles the pairing, on both
+    rows at once."""
+
+    def test_partner_registering_later_links_both_bookings_as_a_couple(
+        self, student_client, student_user, world_data,
+    ):
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m, n_children=1)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": None,
+                        "partner_id": None, "partner_email": "future.partner@example.com",
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+        inviter_booking = Booking.objects.get(user=student_user, event=children[0])
+        assert inviter_booking.partner_id is None
+        assert inviter_booking.partner_email == "future.partner@example.com"
+        assert inviter_booking.couple is False
+
+        partner_user = User.objects.create_user(
+            email="future.partner@example.com", password="StrongPass123!",
+            is_active=True,
+        )
+        partner_client = APIClient()
+        partner_client.force_authenticate(user=partner_user)
+
+        partner_response = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(children[0])],
+            },
+            format="json",
+        )
+
+        assert partner_response.status_code == http_status.HTTP_201_CREATED
+        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
+        assert partner_booking.partner_id == student_user.pk
+        assert partner_booking.couple is True
+
+        inviter_booking.refresh_from_db()
+        assert inviter_booking.partner_id == partner_user.pk
+        assert inviter_booking.couple is True
+
+
+# ── Several people can name the same unconfirmed partner without clashing ──
+
+class TestFreeFestivalMultipleInvitesToTheSameUnconfirmedPartner:
+    """The partner-already-has-a-partner rejection (see
+    TestFreeFestivalPartnerAlreadyPaired) only fires once that person's
+    own booking carries the partner FK — which case 1 never sets (see
+    TestFreeFestivalUnresolvedPartnerEmailIsAccepted). So several
+    different students can each independently name the same
+    not-yet-reconciled person as their partner for the same class, and
+    none of them is rejected — each just gets their own booking with
+    that person's email, same as naming anyone else by email."""
+
+    def test_multiple_students_naming_the_same_unconfirmed_partner_all_succeed(
+        self, student_client, student_user, partner_user, world_data,
+    ):
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m, n_children=1)
+        class_1 = children[0]
+
+        # A (student_user) registers for class 1, naming B (partner_user)
+        # as partner by email — B never registers for this class.
+        response_a = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": class_1.id, "role_id": None,
+                        "partner_id": None, "partner_email": partner_user.email,
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert response_a.status_code == http_status.HTTP_201_CREATED
+
+        # C registers for the same class, naming A as partner.
+        user_c = User.objects.create_user(
+            email="c@bounce.com", password="StrongPass123!", is_active=True,
+        )
+        client_c = APIClient()
+        client_c.force_authenticate(user=user_c)
+        response_c = client_c.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(class_1, partner_id=student_user.pk)],
+            },
+            format="json",
+        )
+        assert response_c.status_code == http_status.HTTP_201_CREATED
+
+        # D registers for the same class too, also naming A as partner.
+        user_d = User.objects.create_user(
+            email="d@bounce.com", password="StrongPass123!", is_active=True,
+        )
+        client_d = APIClient()
+        client_d.force_authenticate(user=user_d)
+        response_d = client_d.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(class_1, partner_id=student_user.pk)],
+            },
+            format="json",
+        )
+        assert response_d.status_code == http_status.HTTP_201_CREATED
+
+        # A's own booking is untouched by either — still names B, only by
+        # email, exactly as A submitted it.
+        a_booking = Booking.objects.get(user=student_user, event=class_1)
+        assert a_booking.partner_email == partner_user.email
+        assert a_booking.partner_id is None
+
+        # C and D each have their own booking naming A, only by email.
+        c_booking = Booking.objects.get(user=user_c, event=class_1)
+        assert c_booking.partner_email == student_user.email
+        assert c_booking.partner_id is None
+
+        d_booking = Booking.objects.get(user=user_d, event=class_1)
+        assert d_booking.partner_email == student_user.email
+        assert d_booking.partner_id is None
 
 
 class TestFreeFestivalSelfPartner:

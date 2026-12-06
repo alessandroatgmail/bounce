@@ -12,13 +12,14 @@ onto all its children — triggered from the register page or
 automatically before the event starts (see
 booking.tasks.consolidate_upcoming_parent_events).
 """
+from collections import defaultdict
 from typing import TypedDict
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from event.models import Event
-from .models import Booking, Contribution, ContributionStatus
+from .models import Booking, BookingStatus, Contribution, ContributionStatus
 
 
 def _member_cell(contribution):
@@ -234,6 +235,74 @@ def build_register(event):
         "can_consolidate": parent_event is None,
         "consolidated": bool(bookings),
     }
+
+def _empty_count_bucket():
+    return {"total": 0, "confirmed": 0, "waiting": 0}
+
+
+def _tally(bucket, status):
+    bucket["total"] += 1
+    if status == BookingStatus.CONFIRMED:
+        bucket["confirmed"] += 1
+    elif status == BookingStatus.WAITING:
+        bucket["waiting"] += 1
+
+
+def build_register_summary(festival):
+    """Per-child-class registration recap for the admin Festival Register
+    tab: one row per direct child of `festival`, counts read straight from
+    Booking.status — kept in sync with each booking's own contribution by
+    Contribution.save() (payed -> confirmed, cancelled -> cancelled).
+
+    total/leader/follower count individual bookings, excluding cancelled.
+    couples counts real pairs (two mutually-partnered Booking rows with
+    couple=True), not individual rows: a pair is dropped from every count
+    if either side is cancelled, counted "confirmed" only when BOTH sides
+    are confirmed, and "waiting" when AT LEAST ONE side is waiting — the
+    surviving side of a dropped pair still counts on its own in its
+    leader/follower bucket, same as any other non-cancelled booking.
+    """
+    child_ids = list(festival.events.values_list("id", flat=True))
+
+    summary = {
+        cid: {
+            "total": _empty_count_bucket(),
+            "leader": _empty_count_bucket(),
+            "follower": _empty_count_bucket(),
+            "couples": _empty_count_bucket(),
+        }
+        for cid in child_ids
+    }
+
+    couple_pairs = defaultdict(lambda: defaultdict(list))
+
+    for booking in Booking.objects.filter(event_id__in=child_ids).select_related("role"):
+        row = summary[booking.event_id]
+        if booking.status != BookingStatus.CANCELLED:
+            _tally(row["total"], booking.status)
+            role_name = booking.role.name if booking.role else None
+            if role_name == "Leader":
+                _tally(row["leader"], booking.status)
+            elif role_name == "Follower":
+                _tally(row["follower"], booking.status)
+
+        if booking.couple and booking.partner_id:
+            key = frozenset({booking.user_id, booking.partner_id})
+            couple_pairs[booking.event_id][key].append(booking)
+
+    for event_id, pairs in couple_pairs.items():
+        couples = summary[event_id]["couples"]
+        for pair in pairs.values():
+            if len(pair) != 2 or any(b.status == BookingStatus.CANCELLED for b in pair):
+                continue
+            couples["total"] += 1
+            if all(b.status == BookingStatus.CONFIRMED for b in pair):
+                couples["confirmed"] += 1
+            if any(b.status == BookingStatus.WAITING for b in pair):
+                couples["waiting"] += 1
+
+    return [{"event_id": cid, **summary[cid]} for cid in child_ids]
+
 
 def register(event):
     roles = event.event_type.partner_roles.all().values_list("name", flat=True)
