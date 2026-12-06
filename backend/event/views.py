@@ -192,6 +192,16 @@ class EventViewSet(viewsets.ModelViewSet):
             })
         return Response(result)
 
+    @action(detail=True, methods=['get'], url_path='register-summary')
+    def register_summary(self, request, pk=None):
+        """Per-child-class registration recap for the admin Festival
+        Register tab — total/leader/follower/couples counts, read from
+        Booking.status (see booking.register.build_register_summary)."""
+        from booking.register import build_register_summary
+
+        festival = get_object_or_404(Event, pk=pk)
+        return Response(build_register_summary(festival))
+
     def get_queryset(self):
         from booking.models import Contribution, ContributionStatus
         from membership.models import Membership, MembershipRule

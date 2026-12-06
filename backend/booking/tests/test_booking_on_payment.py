@@ -10,7 +10,7 @@ import json
 import pytest
 from unittest.mock import MagicMock, patch
 
-from booking.models import Booking, Contribution, ContributionStatus
+from booking.models import Booking, BookingStatus, Contribution, ContributionStatus
 from event.models import Event, PartnerRole, Status
 from users.models import User
 from utils.mock_event import make_event_payload
@@ -360,3 +360,95 @@ class TestWebhookCreatesBookings:
         assert contribution.status == ContributionStatus.PAYED
         for target in [parent, *children]:
             assert Booking.objects.filter(user=anna, event=target).exists()
+
+
+# ── Booking.status mirrors the contribution's payment/cancellation ────────────
+
+class TestBookingStatusSyncOnPayment:
+    """Booking.status mirrors the outcome of its owning contribution:
+    paying confirms every booking it created (parent and children), and
+    cancelling an accepted/approving contribution cancels them. A paid
+    contribution is never itself cancelled, so that reverse transition
+    isn't covered here."""
+
+    def test_paying_confirms_all_bookings(self, parent_with_children):
+        parent, children, (leader_role, _) = parent_with_children
+        anna = make_user("anna@test.com")
+        contribution = accepted_contribution(anna, parent, role=leader_role)
+
+        contribution.status = ContributionStatus.PAYED
+        contribution.save(update_fields=["status"])
+
+        for target in [parent, *children]:
+            booking = Booking.objects.get(user=anna, event=target)
+            assert booking.status == BookingStatus.CONFIRMED
+
+    def test_paying_confirms_a_pre_existing_waiting_booking(self, parent_with_children):
+        """A booking already sitting at WAITING (e.g. the free-festival
+        per-class overflow flag, set at registration time before payment)
+        is flipped to CONFIRMED once its contribution is paid, same as a
+        freshly created booking."""
+        parent, _, (leader_role, _) = parent_with_children
+        anna = make_user("anna@test.com")
+        contribution = accepted_contribution(anna, parent, role=leader_role)
+        Booking.objects.create(
+            user=anna, event=parent, role=leader_role,
+            contribution=contribution, status=BookingStatus.WAITING,
+        )
+
+        contribution.status = ContributionStatus.PAYED
+        contribution.save(update_fields=["status"])
+
+        assert Booking.objects.get(user=anna, event=parent).status == BookingStatus.CONFIRMED
+
+    def test_cancelling_an_accepted_contribution_cancels_its_bookings(self, parent_with_children):
+        parent, children, (leader_role, _) = parent_with_children
+        anna = make_user("anna@test.com")
+        contribution = accepted_contribution(anna, parent, role=leader_role)
+        for target in [parent, *children]:
+            Booking.objects.create(
+                user=anna, event=target, role=leader_role, contribution=contribution,
+            )
+
+        contribution.status = ContributionStatus.CANCELLED
+        contribution.save(update_fields=["status"])
+
+        for target in [parent, *children]:
+            assert Booking.objects.get(user=anna, event=target).status == BookingStatus.CANCELLED
+
+    def test_cancelling_an_approving_contribution_cancels_its_bookings(self, parent_with_children):
+        parent, _, (leader_role, _) = parent_with_children
+        anna = make_user("anna@test.com")
+        contribution = accepted_contribution(anna, parent, role=leader_role)
+        contribution.status = ContributionStatus.APPROVING
+        contribution.save(update_fields=["status"])
+        Booking.objects.create(user=anna, event=parent, role=leader_role, contribution=contribution)
+
+        contribution.status = ContributionStatus.CANCELLED
+        contribution.save(update_fields=["status"])
+
+        assert Booking.objects.get(user=anna, event=parent).status == BookingStatus.CANCELLED
+
+    def test_cancelling_a_contribution_with_no_bookings_does_not_error(self, parent_with_children):
+        parent, _, (leader_role, _) = parent_with_children
+        anna = make_user("anna@test.com")
+        contribution = accepted_contribution(anna, parent, role=leader_role)
+
+        contribution.status = ContributionStatus.CANCELLED
+        contribution.save(update_fields=["status"])  # should not raise
+
+    def test_other_transitions_leave_booking_status_untouched(self, parent_with_children):
+        """Moving between non-payment, non-cancellation statuses (e.g.
+        accepted -> approving) doesn't touch a booking's status."""
+        parent, _, (leader_role, _) = parent_with_children
+        anna = make_user("anna@test.com")
+        contribution = accepted_contribution(anna, parent, role=leader_role)
+        Booking.objects.create(
+            user=anna, event=parent, role=leader_role,
+            contribution=contribution, status=BookingStatus.WAITING,
+        )
+
+        contribution.status = ContributionStatus.APPROVING
+        contribution.save(update_fields=["status"])
+
+        assert Booking.objects.get(user=anna, event=parent).status == BookingStatus.WAITING

@@ -2,13 +2,6 @@ import { useEffect, useState } from 'react';
 import { Loader2, UserCheck, UserX } from 'lucide-react';
 import { Input } from './ui/input';
 
-/** True when an email was typed but never resolved to a partner id (not
- * found, or the lookup hasn't finished yet) — callers check this before
- * submitting instead of round-tripping to the API to find out. */
-export function partnerEmailUnresolved(email: string, partnerId: number | null): boolean {
-  return email.trim().length > 0 && partnerId === null;
-}
-
 /** Looks up an email against /api/auth/check-email/ (active, registered
  * users only) and reports the resolved partner id back to the caller —
  * shared by every booking flow that lets a student name a partner. */
