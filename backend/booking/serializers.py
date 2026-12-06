@@ -497,7 +497,17 @@ class ContributionSerializer(serializers.ModelSerializer):
             events = list(self.instance.events.all())
         else:
             events = []
-        if membership:
+        # A free-choice festival's `events` legitimately holds the
+        # festival itself plus every chosen child class (see
+        # FreeFestivalContributionSerializer.create()) — unlike every
+        # other contribution kind, where `events` is just the one thing
+        # being booked. _validate_membership_events assumes the latter
+        # shape, so admin editing one of these (the Prenotazioni card's
+        # add/remove-event affordance) is a deliberate override, exempt
+        # from it entirely, rather than trying to make that shared,
+        # student-booking-path check understand this shape too.
+        is_free_festival = any(e.multi_events and e.free for e in events)
+        if membership and not is_free_festival:
             _validate_membership_events(membership, events, field='event_ids')
         return attrs
 
@@ -550,8 +560,36 @@ class ContributionSerializer(serializers.ModelSerializer):
         if events is not None:
             old_events = set(instance.events.all())
             new_events = set(events)
+            festival = next((e for e in old_events | new_events if e.multi_events and e.free), None)
+            added_children, removed_children, waiting_child_ids = set(), set(), set()
+            if festival is not None:
+                added_children = {e for e in new_events - old_events if e.event_set.first() == festival}
+                removed_children = {e for e in old_events - new_events if e.event_set.first() == festival}
+                # Read before instance.events.set() below — otherwise a
+                # newly-added child's own available_spot would count this
+                # contribution against itself (see Event.available_spot).
+                waiting_child_ids = {c.id for c in added_children if c.available_spot <= 0}
+
             instance.events.set(events)
-            if instance.status == ContributionStatus.CONFIRMED:
+
+            if festival is not None:
+                # A free-choice festival's chosen classes are individual
+                # Booking rows (see FreeFestivalContributionSerializer.
+                # create()), not just this M2M — the admin "add/remove
+                # events" card (FestivalManagePage) must keep both in sync.
+                for child in added_children:
+                    Booking.objects.get_or_create(
+                        user=instance.user, event=child,
+                        defaults={
+                            'contribution': instance,
+                            'status': BookingStatus.WAITING if child.id in waiting_child_ids else BookingStatus.ACCEPTED,
+                        },
+                    )
+                if removed_children:
+                    Booking.objects.filter(
+                        user=instance.user, event__in=removed_children, contribution=instance,
+                    ).delete()
+            elif instance.status == ContributionStatus.CONFIRMED:
                 sync_bookings(
                     instance.user,
                     added_events=new_events - old_events,
@@ -632,14 +670,18 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
         partner_email = attrs.get('partner_email')
         partner = attrs.get('partner_id')
         if partner_email and not partner:
+            # No account registered with this email is no longer rejected
+            # here — the student can name anyone by email; partner_id
+            # stays null and partner_email alone carries the invite,
+            # resolved later if/when that person registers themselves
+            # (see FreeFestivalContributionSerializer.create() and
+            # booking/register.py's existing partner_email-only admin
+            # rendering).
             partner = get_user_model().objects.filter(
                 email__iexact=partner_email, is_active=True,
             ).first()
-            if partner is None:
-                raise serializers.ValidationError({
-                    'partner_email': 'No active account is registered with this email.'
-                })
-            attrs['partner_id'] = partner
+            if partner is not None:
+                attrs['partner_id'] = partner
         if partner and partner == self.context["request"].user:
             raise serializers.ValidationError({
                 'partner_id': "you can't add yourself as partner"
@@ -689,11 +731,17 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
                 })
             # A partner who already independently holds a booking for this
             # event isn't automatically rejected — only when that existing
-            # booking already has its own partner, or its role conflicts
-            # with the one being offered here (e.g. two Leaders). Otherwise
-            # the new booking merges into it (see
-            # FreeFestivalContributionSerializer.create()) instead of being
-            # treated as a double-booking.
+            # booking already has its own partner. A same-role clash (e.g.
+            # two Leaders) is no longer rejected either — the submitter's
+            # own role for this entry is auto-corrected to whichever role
+            # actually complements the partner's, so pairing always
+            # succeeds rather than erroring (any remaining anomaly is left
+            # for admin to resolve, same as elsewhere in this flow).
+            # Pushing the partner past their own plan's class limit for
+            # this festival is likewise left as an anomaly for admin,
+            # rather than blocked here. Either way the new booking never
+            # merges into the partner's own (see
+            # FreeFestivalContributionSerializer.create()).
             existing_partner_booking = Booking.objects.filter(user=partner, event=child_event).first()
             if existing_partner_booking:
                 # Already paired with the submitter themselves (e.g. the
@@ -707,51 +755,12 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'partner_id': 'Partner already has a partner for this event.'
                     })
-                complementary_role = (
-                    child_event.event_type.partner_roles.exclude(pk=role.pk).first()
-                    if role else None
-                )
-                if (
-                    existing_partner_booking.role_id is not None
-                    and complementary_role is not None
-                    and existing_partner_booking.role_id != complementary_role.pk
-                ):
-                    raise serializers.ValidationError({
-                        'partner_id': 'Partner is already booked with an incompatible role for this event.'
-                    })
-            else:
-                # No existing booking for THIS class — but if the partner
-                # already holds their own contribution for this same
-                # festival (a plan capped at membership.max_events chosen
-                # classes), adding them to one more class they didn't
-                # already pick would push their total past that cap.
-                festival = child_event.event_set.first()
-                if festival:
-                    partner_contribution = Contribution.objects.filter(
-                        user=partner, events=festival, membership__isnull=False,
-                    ).exclude(status=ContributionStatus.CANCELLED).first()
-                    if partner_contribution and partner_contribution.membership.max_events:
-                        fix_event_ids = set(
-                            partner_contribution.membership.fix_events.values_list('id', flat=True)
-                        )
-                        # Counted against actual Booking rows, not
-                        # contribution.events — an admin may have removed
-                        # the partner from one of their chosen classes
-                        # without touching the contribution itself, which
-                        # should free up that slot again.
-                        chosen_count = (
-                            Booking.objects.filter(user=partner, contribution=partner_contribution)
-                            .exclude(event=festival)
-                            .exclude(event_id__in=fix_event_ids)
-                            .count()
-                        )
-                        if chosen_count >= partner_contribution.membership.max_events:
-                            raise serializers.ValidationError({
-                                'partner_id': (
-                                    "Adding this partner here would exceed their own "
-                                    "plan's class limit for this festival."
-                                )
-                            })
+                if existing_partner_booking.role_id is not None and role:
+                    complementary_role = (
+                        child_event.event_type.partner_roles.exclude(pk=existing_partner_booking.role_id).first()
+                    )
+                    if complementary_role is not None and role.pk != complementary_role.pk:
+                        attrs['role_id'] = complementary_role
         return attrs
 
 
@@ -1231,29 +1240,38 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                 child_event = entry['event_id']
                 role = entry.get('role_id')
                 partner = entry.get('partner_id')
+                partner_email = entry.get('partner_email') or None
                 booking_status = (
                     BookingStatus.WAITING if child_event.id in waiting_event_ids else BookingStatus.ACCEPTED
                 )
+                # Case 1: whoever is named here hasn't registered for this
+                # event themselves yet (as far as this submission knows) —
+                # only partner_email is ever stored, never the partner FK,
+                # regardless of whether the email happened to resolve to an
+                # account (partner_id may arrive resolved client-side, but
+                # that's not the same as that person having registered for
+                # THIS event). The FK and couple=True are only set once
+                # that person independently registers for this same event
+                # too — case 2, the inviter_booking lookup below.
+                partner_identifier_email = partner_email or (partner.email if partner else None)
                 # The partner isn't being charged — just paired on this one
-                # child event, mutually, the same way book_events_for_contribution
-                # pairs two regular bookings: each side's role/partner_role
-                # points at the other's. Only computable when both a role and a
+                # child event. Only computable when both a role and a named
                 # partner were actually given (a binary role set is assumed,
                 # same as everywhere else in this codebase).
                 partner_role = (
                     child_event.event_type.partner_roles.exclude(pk=role.pk).first()
-                    if role and partner else None
+                    if role and partner_identifier_email else None
                 )
                 student_booking, student_created = Booking.objects.get_or_create(
                     user=contribution.user,
                     event=child_event,
                     defaults={
                         "role": role,
-                        "partner": partner,
                         "partner_role": partner_role,
+                        "partner_email": partner_identifier_email,
                         "contribution": contribution,
                         "status": booking_status,
-                        "couple": bool(partner),
+                        "couple": False,
                     },
                 )
                 if not student_created:
@@ -1273,35 +1291,42 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                     student_booking.status = booking_status
                     if role and student_booking.role_id is None:
                         student_booking.role = role
-                    if partner and student_booking.partner_id is None:
-                        student_booking.partner = partner
-                        student_booking.partner_role = partner_role
-                        student_booking.couple = True
+                    if (
+                        partner_identifier_email and student_booking.partner_id is None
+                        and not student_booking.partner_email
+                    ):
+                        student_booking.partner_email = partner_identifier_email
+                        if partner_role and student_booking.partner_role_id is None:
+                            student_booking.partner_role = partner_role
                     student_booking.save()
+                # Someone else may have already named this user as their
+                # partner by email (see
+                # TestFreeFestivalUnresolvedPartnerEmailIsAccepted) before
+                # this user ever registered. This user's own registration
+                # is what resolves that invite — link both bookings as a
+                # couple, the same bidirectional pairing
+                # book_events_for_contribution does elsewhere. Never
+                # clobbers a partner this booking already has.
+                if student_booking.partner_id is None:
+                    inviter_booking = Booking.objects.filter(
+                        event=child_event, partner_email__iexact=contribution.user.email,
+                    ).exclude(user=contribution.user).first()
+                    if inviter_booking:
+                        inviter_booking.partner = contribution.user
+                        inviter_booking.couple = True
+                        inviter_booking.save(update_fields=['partner', 'couple'])
+                        student_booking.partner = inviter_booking.user
+                        student_booking.couple = True
+                        student_booking.save(update_fields=['partner', 'couple'])
                 if partner:
-                    # The partner may already hold their own, unpaired booking
-                    # for this event (validated as compatible in
-                    # FreeFestivalEventEntrySerializer.validate()) — merge into
-                    # it rather than leaving it untouched, which is what
-                    # get_or_create's defaults would otherwise do.
-                    partner_booking, partner_created = Booking.objects.get_or_create(
-                        user=partner,
-                        event=child_event,
-                        defaults={
-                            "role": partner_role,
-                            "partner": contribution.user,
-                            "partner_role": role,
-                            "status": booking_status,
-                            "couple": True,
-                        },
-                    )
-                    if not partner_created:
-                        partner_booking.partner = contribution.user
-                        partner_booking.partner_role = role
-                        partner_booking.couple = True
-                        if partner_booking.role_id is None and partner_role:
-                            partner_booking.role = partner_role
-                        partner_booking.save()
+                    # No Booking is created or merged for the partner here —
+                    # this endpoint only ever creates a Booking for the
+                    # booker's own registration. The partner is just
+                    # notified by email below; if/when they register
+                    # themselves for this same event, their own Booking is
+                    # what reconciles the pairing (surfaced to admin via
+                    # booking/register.py's partner_email matching), not
+                    # anything written from this side.
                     partner_events.setdefault(partner, []).append((child_event, partner_role))
             for fix_event in fix_events:
                 Booking.objects.get_or_create(

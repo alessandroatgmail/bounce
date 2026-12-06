@@ -24,7 +24,7 @@ import {
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion';
 import { Button } from '../components/ui/button';
 import { Label } from '../components/ui/label';
-import { PartnerEmailInput, partnerEmailUnresolved } from '../components/PartnerEmailInput';
+import { PartnerEmailInput } from '../components/PartnerEmailInput';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { MapLink, formatLocation } from '../components/EventScheduleTable';
 import { AVAILABILITY_DOT_CLASS } from '../../lib/availabilityColors';
@@ -308,12 +308,8 @@ function RegistrationPanel({
   onPartnerChoiceChange,
   partnerEmail,
   onPartnerEmailChange,
-  partnerId,
-  onPartnerIdResolved,
   perEventPartnerEmails,
   onPerEventPartnerEmailChange,
-  perEventPartnerIds,
-  onPerEventPartnerIdResolved,
   onContinue,
 }: {
   festival: EventDetail;
@@ -333,12 +329,8 @@ function RegistrationPanel({
   onPartnerChoiceChange: (choice: PartnerChoice) => void;
   partnerEmail: string;
   onPartnerEmailChange: (v: string) => void;
-  partnerId: number | null;
-  onPartnerIdResolved: (id: number | null) => void;
   perEventPartnerEmails: Record<number, string>;
   onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
-  perEventPartnerIds: Record<number, number | null>;
-  onPerEventPartnerIdResolved: (eventId: number, id: number | null) => void;
   onContinue: () => void;
 }) {
   const { t, language } = useLanguage();
@@ -390,49 +382,48 @@ function RegistrationPanel({
 
   // Blocks the Continue button outright rather than only catching it on
   // click (see handleContinue below, which still runs this same check —
-  // kept as a defensive fallback and to populate the per-event error rows)
-  // — covers both the shared/single partner input and the per-class ones.
-  const hasUnresolvedPartnerEmail = selectedEvents.some(ev => {
+  // kept as a defensive fallback and to populate the per-event error rows).
+  // An email that doesn't resolve to an account no longer blocks anything
+  // here — book-free-festival accepts a partner named by email alone and
+  // stores it for admin to resolve once that person registers themselves.
+  // Only a genuinely blank "shared partner" choice still blocks: "Stesso
+  // partner" is one partner for every class, so leaving it blank is just
+  // missing, not a choice. "Partner diversi" is legitimately per-class —
+  // some classes with a partner, some solo — so blank stays valid there,
+  // same as solo itself.
+  const hasMissingSharedPartner = selectedEvents.some(ev => {
     if (ev.already_booked) return false;
     const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
-    const id = sharedPartner ? partnerId : (perEventPartnerIds[ev.id] ?? null);
-    if (partnerEmailUnresolved(email, id)) return true;
-    // "Stesso partner" is one partner for every class, so a blank shared
-    // field is just missing, not a choice. "Partner diversi" is legitimately
-    // per-class — some classes with a partner, some solo — so blank stays
-    // valid there, same as solo itself.
-    return partnerChoice === 'shared' && id === null;
+    return partnerChoice === 'shared' && email.trim().length === 0;
   });
 
   const canRegister =
     (!hasMemberships || !!selectedMembershipId) &&
     roleSatisfied &&
     hasSelectedAll &&
-    !hasUnresolvedPartnerEmail;
+    !hasMissingSharedPartner;
 
   // Only a client-side pre-check here — the actual submission now happens
   // from the recap step (see FestivalSchedulePage's own handleRegister),
-  // once extras (if any) have also been chosen. Unresolved partner emails
-  // are already known at this point though, so there's no reason to let
+  // once extras (if any) have also been chosen. A missing shared partner
+  // is already known at this point though, so there's no reason to let
   // the student reach the recap only to bounce back here for the same fix.
   const handleContinue = () => {
     setDialogErrors([]);
     setPerEventErrors({});
 
-    const unresolvedEvents = selectedEvents.filter(ev => {
+    const missingPartnerEvents = selectedEvents.filter(ev => {
       // Already booked here as someone else's partner — no partner input
-      // is ever collected or sent for it, so it can't be the one with an
-      // unresolved email either.
+      // is ever collected or sent for it, so it can't be the one missing
+      // a partner either.
       if (ev.already_booked) return false;
       const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
-      const id = sharedPartner ? partnerId : (perEventPartnerIds[ev.id] ?? null);
-      if (partnerEmailUnresolved(email, id)) return true;
-      return partnerChoice === 'shared' && id === null;
+      return partnerChoice === 'shared' && email.trim().length === 0;
     });
-    if (unresolvedEvents.length > 0) {
-      const message = t('festival.registration.partnerEmailNotFound');
-      setPerEventErrors(Object.fromEntries(unresolvedEvents.map(ev => [ev.id, message])));
-      setDialogErrors(unresolvedEvents.map(ev => `${ev.name}: ${message}`));
+    if (missingPartnerEvents.length > 0) {
+      const message = t('festival.registration.partnerEmailRequired');
+      setPerEventErrors(Object.fromEntries(missingPartnerEvents.map(ev => [ev.id, message])));
+      setDialogErrors(missingPartnerEvents.map(ev => `${ev.name}: ${message}`));
       return;
     }
 
@@ -541,13 +532,19 @@ function RegistrationPanel({
           )}
           {partnerChoice === 'shared' && (
             <div className="max-w-sm">
+              {/* Still looks the email up live and shows whether that
+                  person is registered — purely informational now, since
+                  the backend is the sole authority on resolving the
+                  email and only ever links the partner's own Booking
+                  once they register themselves. */}
               <PartnerEmailInput
                 value={partnerEmail}
                 onChange={onPartnerEmailChange}
-                onResolved={onPartnerIdResolved}
+                onResolved={() => {}}
                 accessToken={accessToken}
                 language={language}
                 eventId={festival.id}
+                notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
               />
             </div>
           )}
@@ -591,10 +588,11 @@ function RegistrationPanel({
                         <PartnerEmailInput
                           value={perEventPartnerEmails[ev.id] ?? ''}
                           onChange={email => onPerEventPartnerEmailChange(ev.id, email)}
-                          onResolved={id => onPerEventPartnerIdResolved(ev.id, id)}
+                          onResolved={() => {}}
                           accessToken={accessToken}
                           language={language}
                           eventId={ev.id}
+                          notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
                         />
                       </div>
                     )}
@@ -764,9 +762,7 @@ export function FestivalSchedulePage() {
   const [partnerChoice, setPartnerChoice] = useState<PartnerChoice>('shared');
   const sharedPartner = partnerChoice !== 'per_event';
   const [partnerEmail, setPartnerEmail] = useState('');
-  const [partnerId, setPartnerId] = useState<number | null>(null);
   const [perEventPartnerEmails, setPerEventPartnerEmails] = useState<Record<number, string>>({});
-  const [perEventPartnerIds, setPerEventPartnerIds] = useState<Record<number, number | null>>({});
 
   const handlePartnerChoiceChange = (choice: PartnerChoice) => {
     setPartnerChoice(choice);
@@ -774,7 +770,6 @@ export function FestivalSchedulePage() {
       // Nothing to show while solo, and nothing left over to resubmit if
       // the student picked solo after already typing a shared partner.
       setPartnerEmail('');
-      setPartnerId(null);
     }
   };
 
@@ -791,7 +786,6 @@ export function FestivalSchedulePage() {
     setSelectedEventIds(new Set());
     setPerEventRoleIds({});
     setPerEventPartnerEmails({});
-    setPerEventPartnerIds({});
   }, [selectedMembershipId]);
 
   // Already resolved by the detail endpoint — no separate full-table
@@ -923,9 +917,6 @@ export function FestivalSchedulePage() {
   const handlePerEventPartnerEmailChange = (eventId: number, email: string) =>
     setPerEventPartnerEmails(prev => ({ ...prev, [eventId]: email }));
 
-  const handlePerEventPartnerIdResolved = (eventId: number, id: number | null) =>
-    setPerEventPartnerIds(prev => ({ ...prev, [eventId]: id }));
-
   const handlePerEventRoleChange = (eventId: number, roleId: string) =>
     setPerEventRoleIds(prev => ({ ...prev, [eventId]: roleId }));
 
@@ -984,9 +975,7 @@ export function FestivalSchedulePage() {
       perEventRoleIds,
       sharedPartner,
       partnerEmail,
-      partnerId,
       perEventPartnerEmails,
-      perEventPartnerIds,
       accommodationExtraItemId: selectedAccommodationExtraItemId,
       accommodationRoomType: effectiveRoomType,
       roommateEmails,
@@ -1154,12 +1143,8 @@ export function FestivalSchedulePage() {
             onPartnerChoiceChange={handlePartnerChoiceChange}
             partnerEmail={partnerEmail}
             onPartnerEmailChange={setPartnerEmail}
-            partnerId={partnerId}
-            onPartnerIdResolved={setPartnerId}
             perEventPartnerEmails={perEventPartnerEmails}
             onPerEventPartnerEmailChange={handlePerEventPartnerEmailChange}
-            perEventPartnerIds={perEventPartnerIds}
-            onPerEventPartnerIdResolved={handlePerEventPartnerIdResolved}
             onContinue={() => setStep(festival.available_extra_items.length > 0 ? 'extras' : 'recap')}
           />
 

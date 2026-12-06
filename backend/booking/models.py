@@ -136,8 +136,10 @@ class Contribution(models.Model):
         if is_payment:
             from booking.utils import add_payed_bookings
             add_payed_bookings(self)
+            Booking.objects.filter(contribution=self).update(status=BookingStatus.CONFIRMED)
 
         if was_accepted_now_cancelled:
+            Booking.objects.filter(contribution=self).update(status=BookingStatus.CANCELLED)
             event = self.events.first()
             if event:
                 from booking.tasks import notify_next_waiting, promote_waiting_for_level
@@ -281,6 +283,8 @@ class RegistrationLog(models.Model):
 class BookingStatus(models.TextChoices):
     ACCEPTED = "accepted", "Accepted"
     WAITING = "waiting", "Waiting"
+    CONFIRMED = "confirmed", "Confirmed"
+    CANCELLED = "cancelled", "Cancelled"
 
 
 class Booking(models.Model):
