@@ -1308,16 +1308,48 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                 # book_events_for_contribution does elsewhere. Never
                 # clobbers a partner this booking already has.
                 if student_booking.partner_id is None:
-                    inviter_booking = Booking.objects.filter(
+                    inviter_candidates = list(Booking.objects.filter(
                         event=child_event, partner_email__iexact=contribution.user.email,
-                    ).exclude(user=contribution.user).first()
+                    ).exclude(user=contribution.user)[:2])
+                    # More than one person independently named this user as
+                    # their partner — picking one over the other would be
+                    # an arbitrary guess, not a real resolution, so leave
+                    # all of them unpaired rather than merge with whichever
+                    # happens to come first.
+                    inviter_booking = inviter_candidates[0] if len(inviter_candidates) == 1 else None
+                    # This user's own submission wins over someone else's
+                    # standing invite — naming a different partner here
+                    # (even one that never resolves to an account) means
+                    # this registration isn't what resolves that invite;
+                    # leave both sides exactly as submitted.
+                    if inviter_booking and student_booking.partner_email and (
+                        student_booking.partner_email.lower() != inviter_booking.user.email.lower()
+                    ):
+                        inviter_booking = None
                     if inviter_booking:
                         inviter_booking.partner = contribution.user
                         inviter_booking.couple = True
                         inviter_booking.save(update_fields=['partner', 'couple'])
                         student_booking.partner = inviter_booking.user
                         student_booking.couple = True
-                        student_booking.save(update_fields=['partner', 'couple'])
+                        update_fields = ['partner', 'couple']
+                        # This user picked their own role independently of
+                        # the invite — if it clashes with the inviter's
+                        # (same role), correct it to the complementary one,
+                        # same as validate() already does when a partner is
+                        # named directly (TestFreeFestivalIncongruentRoleIsAutoCorrected).
+                        if (
+                            student_booking.role_id is not None
+                            and student_booking.role_id == inviter_booking.role_id
+                        ):
+                            complementary_role = (
+                                child_event.event_type.partner_roles
+                                .exclude(pk=inviter_booking.role_id).first()
+                            )
+                            if complementary_role is not None:
+                                student_booking.role = complementary_role
+                                update_fields.append('role')
+                        student_booking.save(update_fields=update_fields)
                 if partner:
                     # No Booking is created or merged for the partner here —
                     # this endpoint only ever creates a Booking for the

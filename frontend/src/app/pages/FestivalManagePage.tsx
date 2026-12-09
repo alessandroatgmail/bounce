@@ -55,6 +55,13 @@ function formatBucket(b: RegisterSummaryBucket | undefined): string {
   return `${b.total}/${b.confirmed}/${b.waiting}`;
 }
 
+function bucketTitle(b: RegisterSummaryBucket | undefined, language: string): string {
+  if (!b) return '';
+  return language === 'it'
+    ? `${b.total} totale, ${b.confirmed} confermati, ${b.waiting} in attesa`
+    : `${b.total} total, ${b.confirmed} confirmed, ${b.waiting} waiting`;
+}
+
 function FestivalRegisterTab() {
   const { accessToken } = useAuth();
   const { language } = useLanguage();
@@ -109,16 +116,32 @@ function FestivalRegisterTab() {
                   <TableHead>{language === 'it' ? 'Livello' : 'Level'}</TableHead>
                   <TableHead>{language === 'it' ? 'Sala' : 'Room'}</TableHead>
                   <TableHead>{language === 'it' ? 'Inizio' : 'Start'}</TableHead>
-                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                  <TableHead title={
+                    language === 'it'
+                      ? 'Tutte le iscrizioni a questa classe (Totale/Confermati/In attesa)'
+                      : 'Every registration for this class (Total/Confirmed/Waiting)'
+                  }>
                     {language === 'it' ? 'Totale' : 'Total'}
                   </TableHead>
-                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                  <TableHead title={
+                    language === 'it'
+                      ? 'Solo le iscrizioni con ruolo Leader (Totale/Confermati/In attesa)'
+                      : 'Registrations with the Leader role only (Total/Confirmed/Waiting)'
+                  }>
                     Leader
                   </TableHead>
-                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                  <TableHead title={
+                    language === 'it'
+                      ? 'Solo le iscrizioni con ruolo Follower (Totale/Confermati/In attesa)'
+                      : 'Registrations with the Follower role only (Total/Confirmed/Waiting)'
+                  }>
                     Follower
                   </TableHead>
-                  <TableHead title={language === 'it' ? 'Totale/Confermati/In attesa' : 'Total/Confirmed/Waiting'}>
+                  <TableHead title={
+                    language === 'it'
+                      ? 'Coppie abbinate reciprocamente, contate una sola volta (Totale/Confermati/In attesa)'
+                      : 'Mutually-matched partner pairs, counted once per couple (Total/Confirmed/Waiting)'
+                  }>
                     {language === 'it' ? 'Coppie' : 'Couples'}
                   </TableHead>
                 </TableRow>
@@ -146,10 +169,30 @@ function FestivalRegisterTab() {
                         dateStyle: 'short', timeStyle: 'short',
                       })}
                     </TableCell>
-                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.total)}</TableCell>
-                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.leader)}</TableCell>
-                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.follower)}</TableCell>
-                    <TableCell className="text-sm text-gray-500">{formatBucket(summary[ev.id]?.couples)}</TableCell>
+                    <TableCell
+                      className="text-sm text-gray-500"
+                      title={bucketTitle(summary[ev.id]?.total, language)}
+                    >
+                      {formatBucket(summary[ev.id]?.total)}
+                    </TableCell>
+                    <TableCell
+                      className="text-sm text-gray-500"
+                      title={bucketTitle(summary[ev.id]?.leader, language)}
+                    >
+                      {formatBucket(summary[ev.id]?.leader)}
+                    </TableCell>
+                    <TableCell
+                      className="text-sm text-gray-500"
+                      title={bucketTitle(summary[ev.id]?.follower, language)}
+                    >
+                      {formatBucket(summary[ev.id]?.follower)}
+                    </TableCell>
+                    <TableCell
+                      className="text-sm text-gray-500"
+                      title={bucketTitle(summary[ev.id]?.couples, language)}
+                    >
+                      {formatBucket(summary[ev.id]?.couples)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
