@@ -898,6 +898,131 @@ class TestFreeFestivalPartnerLinksWhenTheyRegisterLater:
         assert inviter_booking.partner_id == partner_user.pk
         assert inviter_booking.couple is True
 
+    def test_same_role_as_inviter_is_corrected_when_linked_on_later_registration(
+        self, student_client, student_user, world_data,
+    ):
+        """Unlike TestFreeFestivalIncongruentRoleIsAutoCorrected (which
+        only covers a partner NAMED directly in the same request), the
+        invited partner here never names the inviter at all — the link
+        is made entirely by this merge, which must apply the same
+        role-complementing correction on the invited side, or the two
+        end up with the same role (e.g. both Follower)."""
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m, n_children=1)
+        leader = PartnerRole.objects.get_or_create(name="Leader")[0]
+        follower = PartnerRole.objects.get_or_create(name="Follower")[0]
+        festival.event_type.partner_roles.set([leader, follower])
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": follower.pk,
+                        "partner_id": None, "partner_email": "future.partner@example.com",
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+        inviter_booking = Booking.objects.get(user=student_user, event=children[0])
+        assert inviter_booking.role_id == follower.pk
+
+        partner_user = User.objects.create_user(
+            email="future.partner@example.com", password="StrongPass123!",
+            is_active=True,
+        )
+        partner_client = APIClient()
+        partner_client.force_authenticate(user=partner_user)
+
+        partner_response = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(children[0], role_id=follower.pk)],
+            },
+            format="json",
+        )
+
+        assert partner_response.status_code == http_status.HTTP_201_CREATED
+        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
+        # Corrected to Leader, not the Follower actually submitted — the
+        # inviter is Follower, so the two must end up complementary.
+        assert partner_booking.role_id == leader.pk
+        assert partner_booking.partner_id == student_user.pk
+        assert partner_booking.couple is True
+
+        inviter_booking.refresh_from_db()
+        assert inviter_booking.role_id == follower.pk
+        assert inviter_booking.partner_id == partner_user.pk
+        assert inviter_booking.couple is True
+
+    def test_invite_not_linked_when_invited_user_names_a_different_partner(
+        self, student_client, student_user, world_data,
+    ):
+        """The invited user's own submission wins over a standing invite
+        from someone else: naming a different partner (even one that
+        doesn't resolve to a real account, like a phantom guest email)
+        means this registration is NOT what resolves the earlier invite
+        — neither side's partner FK should be touched, and the invited
+        user's own partner_email must stay exactly what they submitted,
+        not get silently overridden by the earlier inviter."""
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m, n_children=1)
+        leader = PartnerRole.objects.get_or_create(name="Leader")[0]
+        follower = PartnerRole.objects.get_or_create(name="Follower")[0]
+        festival.event_type.partner_roles.set([leader, follower])
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": leader.pk,
+                        "partner_id": None, "partner_email": "future.partner@example.com",
+                    },
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+        inviter_booking = Booking.objects.get(user=student_user, event=children[0])
+
+        partner_user = User.objects.create_user(
+            email="future.partner@example.com", password="StrongPass123!",
+            is_active=True,
+        )
+        partner_client = APIClient()
+        partner_client.force_authenticate(user=partner_user)
+
+        partner_response = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": leader.pk,
+                        "partner_id": None, "partner_email": "guest4822@external.test",
+                    },
+                ],
+            },
+            format="json",
+        )
+
+        assert partner_response.status_code == http_status.HTTP_201_CREATED
+        partner_booking = Booking.objects.get(user=partner_user, event=children[0])
+        assert partner_booking.partner_id is None
+        assert partner_booking.couple is False
+        assert partner_booking.partner_email == "guest4822@external.test"
+
+        inviter_booking.refresh_from_db()
+        assert inviter_booking.partner_id is None
+        assert inviter_booking.couple is False
+        assert inviter_booking.partner_email == "future.partner@example.com"
+
 
 # ── Several people can name the same unconfirmed partner without clashing ──
 
@@ -981,6 +1106,72 @@ class TestFreeFestivalMultipleInvitesToTheSameUnconfirmedPartner:
         d_booking = Booking.objects.get(user=user_d, event=class_1)
         assert d_booking.partner_email == student_user.email
         assert d_booking.partner_id is None
+
+    def test_commonly_named_partner_registering_later_does_not_merge_ambiguously(
+        self, student_client, student_user, world_data,
+    ):
+        """C and D both name A as their (not-yet-registered) partner for
+        the same class. When A later registers for that class, there are
+        now two equally valid candidate invites — picking one over the
+        other would be an arbitrary guess, not a real resolution, so
+        neither should be linked: A's booking stays unpaired, and C/D's
+        bookings stay exactly as they submitted them."""
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m, n_children=1)
+        class_1 = children[0]
+
+        user_c = User.objects.create_user(
+            email="c@bounce.com", password="StrongPass123!", is_active=True,
+        )
+        client_c = APIClient()
+        client_c.force_authenticate(user=user_c)
+        response_c = client_c.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(class_1, partner_id=student_user.pk)],
+            },
+            format="json",
+        )
+        assert response_c.status_code == http_status.HTTP_201_CREATED
+
+        user_d = User.objects.create_user(
+            email="d@bounce.com", password="StrongPass123!", is_active=True,
+        )
+        client_d = APIClient()
+        client_d.force_authenticate(user=user_d)
+        response_d = client_d.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(class_1, partner_id=student_user.pk)],
+            },
+            format="json",
+        )
+        assert response_d.status_code == http_status.HTTP_201_CREATED
+
+        # A finally registers for the same class, naming nobody.
+        response_a = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(class_1)],
+            },
+            format="json",
+        )
+        assert response_a.status_code == http_status.HTTP_201_CREATED
+
+        a_booking = Booking.objects.get(user=student_user, event=class_1)
+        assert a_booking.partner_id is None
+        assert a_booking.couple is False
+
+        c_booking = Booking.objects.get(user=user_c, event=class_1)
+        assert c_booking.partner_id is None
+        assert c_booking.couple is False
+
+        d_booking = Booking.objects.get(user=user_d, event=class_1)
+        assert d_booking.partner_id is None
+        assert d_booking.couple is False
 
 
 class TestFreeFestivalSelfPartner:
@@ -1187,3 +1378,103 @@ class TestFreeFestivalWaitingList:
         open_class_booking = Booking.objects.get(user=student_user, event=children[1])
         assert full_class_booking.status == "waiting"
         assert open_class_booking.status == "accepted"
+
+    def test_capacity_fills_from_real_registrations_then_overflow_waits(self, world_data):
+        """Same contract as above, but driven by real capacity contention
+        across several independent registrations instead of a
+        capacity=1 shortcut: 4 classes at capacity 5, filled exactly by
+        5 users each picking all 4 — then a 6th user who picks 2 of
+        those (now full) plus 2 untouched classes must go to waiting
+        overall, with only the 2 full classes marked waiting on their
+        own Booking rows."""
+        m = make_membership(max_events=4)
+        festival, children = make_free_festival(m, n_children=6)
+        classes, other_classes = children[:4], children[4:]
+        for c in classes:
+            c.capacity = 5
+            c.save()
+
+        for i in range(5):
+            user = User.objects.create_user(
+                email=f"filler{i}@bounce.com", password="StrongPass123!", is_active=True,
+            )
+            client = APIClient()
+            client.force_authenticate(user=user)
+            response = client.post(
+                LIST_URL,
+                {
+                    "membership_id": m.pk, "event_id": festival.id,
+                    "event_ids": [entry(c) for c in classes],
+                },
+                format="json",
+            )
+            assert response.status_code == http_status.HTTP_201_CREATED
+            assert Contribution.objects.get(pk=response.data["id"]).status == "accepted"
+
+        sixth_user = User.objects.create_user(
+            email="sixth@bounce.com", password="StrongPass123!", is_active=True,
+        )
+        sixth_client = APIClient()
+        sixth_client.force_authenticate(user=sixth_user)
+        response = sixth_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(classes[0]), entry(classes[1]),
+                    entry(other_classes[0]), entry(other_classes[1]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert Contribution.objects.get(pk=response.data["id"]).status == "waiting"
+        assert Booking.objects.get(user=sixth_user, event=classes[0]).status == "waiting"
+        assert Booking.objects.get(user=sixth_user, event=classes[1]).status == "waiting"
+        assert Booking.objects.get(user=sixth_user, event=other_classes[0]).status == "accepted"
+        assert Booking.objects.get(user=sixth_user, event=other_classes[1]).status == "accepted"
+
+
+# ── Marking a free-festival contribution payed must not book new classes ────
+
+class TestFreeFestivalMarkPayed:
+    """Paying only confirms the classes already booked at registration —
+    it must not run the fixed-choice/recurring-class booking logic
+    (book_events_for_contribution), which would add the festival's other,
+    unrelated classes."""
+
+    def test_payed_confirms_chosen_bookings_without_booking_other_classes(
+        self, world_data, admin_client,
+    ):
+        m = make_membership(max_events=4)
+        festival, children = make_free_festival(m, n_children=6)
+        chosen, untouched = children[:4], children[4:]
+
+        user = User.objects.create_user(
+            email="payer@bounce.com", password="StrongPass123!", is_active=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+        response = client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(c) for c in chosen],
+            },
+            format="json",
+        )
+        assert response.status_code == http_status.HTTP_201_CREATED
+        contribution_id = response.data["id"]
+
+        patch_response = admin_client.patch(
+            f"/api/booking/contributions/{contribution_id}/",
+            {"status": "payed"},
+            format="json",
+        )
+        assert patch_response.status_code == http_status.HTTP_200_OK
+
+        for c in chosen:
+            assert Booking.objects.get(user=user, event=c).status == "confirmed"
+        for c in untouched:
+            assert not Booking.objects.filter(user=user, event=c).exists()
