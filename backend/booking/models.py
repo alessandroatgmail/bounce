@@ -134,8 +134,20 @@ class Contribution(models.Model):
             sync_bookings(self.user, added_events=list(self.events.all()), removed_events=[])
 
         if is_payment:
-            from booking.utils import add_payed_bookings
-            add_payed_bookings(self)
+            # A free festival's Bookings (every chosen class, plus
+            # fix_events) are already created in full at registration
+            # time (see FreeFestivalContributionSerializer.create()) —
+            # add_payed_bookings's book_events_for_contribution picks
+            # contribution.events.first() to decide what to book, and
+            # that M2M also holds the festival itself unordered among
+            # the chosen events; landing on the festival makes it treat
+            # the whole thing as an ordinary recurring class and book
+            # every one of its children, not just the ones chosen. So
+            # paying only ever confirms the existing Bookings here, never
+            # creates new ones.
+            if not self.events.filter(multi_events=True, free=True).exists():
+                from booking.utils import add_payed_bookings
+                add_payed_bookings(self)
             Booking.objects.filter(contribution=self).update(status=BookingStatus.CONFIRMED)
 
         if was_accepted_now_cancelled:

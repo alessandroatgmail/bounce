@@ -31,6 +31,7 @@ def _member_cell(contribution):
         "last_name": user.last_name,
         "status": contribution.status,
         "contribution_id": contribution.id,
+        "registered_at": contribution.date,
     }
 
 
@@ -210,6 +211,13 @@ def build_register(event):
     roles = [r.name for r in event.event_type.partner_roles.all()]
     parent_event = event.event_set.first()
     is_parent = parent_event is None or parent_event.multi_events
+    # A free festival's one Contribution spans every class the student
+    # chose, so Contribution.status goes WAITING as soon as ANY of them
+    # is full — even classes that still have room (see the Booking.status
+    # field comment on the model). Only this booking path keeps
+    # Booking.status meaningfully per-class, so only here do we show that
+    # instead of the festival-wide Contribution.status.
+    is_free_festival_child = bool(parent_event and parent_event.multi_events and parent_event.free)
 
     bookings = list(
         Booking.objects.filter(event=event)
@@ -217,7 +225,7 @@ def build_register(event):
         .order_by("id")
     )
     if roles:
-        rows = _get_rows_by_sql(event.id)
+        rows = _get_rows_by_sql(event.id, use_booking_status=is_free_festival_child)
     else:
         # This event's own type declares no partner roles (e.g. a
         # fix_events "social" bundled with a festival pass, or any other
@@ -387,7 +395,7 @@ def _get_roster_rows(event_id):
     ]
 
 
-def _get_rows_by_sql(event_id):
+def _get_rows_by_sql(event_id, use_booking_status=False):
     from django.db import connection
     import json
     import psycopg2.extras
@@ -405,9 +413,11 @@ def _get_rows_by_sql(event_id):
             bb.partner_email,
             bb.partner_role_id,
             bb.contribution_id AS contribution_id,
+            bb.status AS booking_status,
             bb2.id      AS partner_booking_id,
             bb2.role_id AS partner_actual_role_id,
             bb2.contribution_id AS partner_contribution_id,
+            bb2.status AS partner_booking_status,
             bb.attended as partner_attended
         FROM booking_booking bb
         LEFT JOIN booking_booking bb2
@@ -422,6 +432,17 @@ def _get_rows_by_sql(event_id):
     )
     SELECT
         c.couple,
+        COALESCE(r1.name, 'unknown_role') AS role1_name,
+        COALESCE(
+            r2.name,
+            CASE r1.name
+                WHEN 'Leader'   THEN 'Follower'
+                WHEN 'Follower' THEN 'Leader'
+                ELSE 'unknown_role'
+            END
+        ) AS role2_name,
+        c.booking_status,
+        c.partner_booking_status,
         jsonb_build_object(
             COALESCE(r1.name, 'unknown_role'),
             jsonb_build_object(
@@ -431,7 +452,8 @@ def _get_rows_by_sql(event_id):
                 'last_name',           u1.last_name,
                 'contribution_id',     co1.id,
                 'attended',             c.attended,
-                'status',              co1.status
+                'status',              co1.status,
+                'registered_at',       co1.date
             )
         )
         ||
@@ -466,7 +488,8 @@ def _get_rows_by_sql(event_id):
                     'last_name',           u2.last_name,
                     'status',              co2.status,
                     'contribution_id',     co2.id,
-                    'attended',             c.partner_attended
+                    'attended',             c.partner_attended,
+                    'registered_at',       co2.date
                 )
             )
         END AS members
@@ -494,4 +517,18 @@ def _get_rows_by_sql(event_id):
         cursor.execute(query, {"event_id": event_id})
         columns = [col[0] for col in cursor.description]
         rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+    # role1_name/role2_name/booking_status/partner_booking_status are only
+    # fetched to let use_booking_status swap the right member cell's
+    # status in Python — jsonb_build_object can't see sibling plain
+    # columns, so they can't be substituted inside the query itself.
+    for row in rows:
+        role1, role2 = row.pop("role1_name"), row.pop("role2_name")
+        booking_status, partner_booking_status = row.pop("booking_status"), row.pop("partner_booking_status")
+        if use_booking_status:
+            members = row["members"]
+            if members.get(role1) is not None:
+                members[role1]["status"] = booking_status
+            if members.get(role2) is not None:
+                members[role2]["status"] = partner_booking_status
     return rows
