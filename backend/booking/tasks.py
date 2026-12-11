@@ -11,7 +11,7 @@ from celery.utils.log import get_task_logger
 
 logger = get_task_logger(__name__)
 
-from .models import Contribution, ContributionStatus
+from .models import AccomodationRoomType, Contribution, ContributionStatus
 
 producer = None
 
@@ -19,7 +19,10 @@ producer = None
 @shared_task
 def cancel_expired_contributions() -> None:
     today = timezone.now().date()
-    reminder_date = today + timedelta(days=2)
+    # Two reminders before cancellation: a first one, and a "last call"
+    # at half that lead time (see send_contribution_expiry_reminder_email).
+    first_reminder_date = today + timedelta(days=4)
+    last_call_date = today + timedelta(days=2)
     contributions = (
         Contribution.objects.filter(status=ContributionStatus.ACCEPTED)
         .prefetch_related('events')
@@ -31,13 +34,15 @@ def cancel_expired_contributions() -> None:
         if event is None:
             continue
         deadline = (contribution.accepted_date or contribution.date).date() + timedelta(days=event.payment_days)
-        logger.info(f"Contribution {contribution.id}: deadline={deadline}, today={today}, reminder_date={reminder_date}")
+        logger.info(f"Contribution {contribution.id}: deadline={deadline}, today={today}, first_reminder_date={first_reminder_date}, last_call_date={last_call_date}")
         if deadline < today:
             contribution.status = ContributionStatus.CANCELLED
             contribution.save(update_fields=['status'])
             send_contribution_cancelled_email.delay(contribution.user.id, contribution.id)
-        elif deadline == reminder_date:
-            send_contribution_expiry_reminder_email.delay(contribution.user.id, contribution.id)
+        elif deadline == first_reminder_date:
+            send_contribution_expiry_reminder_email.delay(contribution.user.id, contribution.id, last_call=False)
+        elif deadline == last_call_date:
+            send_contribution_expiry_reminder_email.delay(contribution.user.id, contribution.id, last_call=True)
 
 
 @shared_task
@@ -105,18 +110,44 @@ def send_contribution_cancelled_email(user_id: int, contribution_id: int) -> Non
     print("Celery Task ended")
 
 @shared_task
-def send_contribution_expiry_reminder_email(user_id: int, contribution_id: int) -> None:
+def send_contribution_expiry_reminder_email(user_id: int, contribution_id: int, last_call: bool = False) -> None:
     print("Celery Task reminder started")
     User = get_user_model()
     user = User.objects.get(pk=user_id)
     contribution = Contribution.objects.get(pk=contribution_id)
     event = contribution.events.first()
     deadline = (contribution.accepted_date or contribution.date).date() + timedelta(days=event.payment_days)
+    # Not yet rendered by the live template (no migration shipped here —
+    # see cancel_expired_contributions) — these are passed ahead of that
+    # template update: last_call distinguishes the day-4 vs day-2 send,
+    # and accommodation (None if the contribution has none) carries the
+    # room type and, for a "friends" room, who else is in it.
+    from .models import AccommodationRoom
+    room = (
+        AccommodationRoom.objects
+        .filter(event=event, users=user)
+        .select_related('extra_item')
+        .prefetch_related('users')
+        .first()
+    )
+    accommodation = None
+    if room:
+        accommodation = {
+            "extra_item_name": room.extra_item.name,
+            "room_type": room.type,
+            "is_friends": room.type == AccomodationRoomType.FRIENDS,
+            "roommates": [
+                {"first_name": u.first_name, "last_name": u.last_name, "email": u.email}
+                for u in room.users.all() if u.id != user.id
+            ],
+        }
     context = {
         "user": user,
         "contribution": contribution,
         "event": event,
         "deadline": deadline,
+        "last_call": last_call,
+        "accommodation": accommodation,
     }
     try:
         mail.send(
@@ -129,6 +160,37 @@ def send_contribution_expiry_reminder_email(user_id: int, contribution_id: int) 
         print(f"email failed user {user.email} - template contribution_expiry_reminder_email - {context}")
         print(exc)
     print("Celery Task reminder ended")
+
+@shared_task
+def notify_roommates_of_cancelled_friend(room_id: int, cancelled_user_id: int) -> None:
+    """A "friends" accommodation roommate was just removed because their
+    contribution got cancelled (non-payment) — tell whoever is left in
+    the room, so they know a bed is free and admin will assign someone
+    else to it."""
+    from .models import AccommodationRoom
+
+    User = get_user_model()
+    cancelled_user = User.objects.get(pk=cancelled_user_id)
+    room = AccommodationRoom.objects.select_related('event', 'extra_item').get(pk=room_id)
+    cancelled_name = f"{cancelled_user.first_name} {cancelled_user.last_name}".strip()
+    for roommate in room.users.all():
+        context = {
+            "user": roommate,
+            "cancelled_name": cancelled_name,
+            "event": room.event,
+            "extra_item": room.extra_item,
+        }
+        try:
+            mail.send(
+                roommate.email,
+                template="accommodation_friend_cancelled_email",
+                context=context,
+                language=roommate.language,
+            )
+        except Exception as exc:
+            print(f"email failed user {roommate.email} - template accommodation_friend_cancelled_email - {context}")
+            print(exc)
+
 
 @shared_task
 def send_transaction_completed_email(transaction_id: int) -> None:

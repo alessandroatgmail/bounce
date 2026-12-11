@@ -88,3 +88,25 @@ def send_email(user_id: int, template: str, context) -> None:
     except Exception as exc:
         print (f"email  failed user {user.email} - template {template} - {context}")
         print (exc)
+
+
+@shared_task
+def send_email_to_address(email: str, template: str, context, language: str = 'it') -> None:
+    """Same as send_email, but for a recipient who may not have an
+    account at all — e.g. a partner named purely by email on the
+    free-festival booking endpoint — so there's no user_id to look up.
+    language defaults to 'it' (matching the User model's own default)
+    since without an account there's no stored preference to read —
+    post_office needs an explicit language to pick the right template
+    variant rather than falling back to whatever locale happens to be
+    active on the request."""
+    try:
+        mail.send(
+            email,
+            template=template,
+            context=context,
+            language=language,
+        )
+    except Exception as exc:
+        print (f"email  failed address {email} - template {template} - {context}")
+        print (exc)

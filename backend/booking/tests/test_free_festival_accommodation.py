@@ -23,6 +23,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.core import mail
 from django.utils import timezone
 from rest_framework import status as http_status
 
@@ -588,6 +589,30 @@ class TestFreeFestivalAccommodation:
         assert response.status_code == http_status.HTTP_201_CREATED, response.data
         contribution = Contribution.objects.get()
         assert list(contribution.extra_items.all()) == [extra_item]
+
+    def test_friends_room_notifies_each_named_roommate_by_email(self, student_client, student_user, world_data):
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        roommate = User.objects.create_user(
+            email='roommate@bounce.com', password='StrongPass123!', is_active=True,
+        )
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        extra_item = make_accommodation_extra_item(festival, location)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [roommate.email],
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED, response.data
+        assert any(roommate.email in e.to for e in mail.outbox)
 
     def test_friends_room_creates_new_room_with_all_roommates(self, student_client, student_user, world_data):
         location = Location.objects.create(**make_location_payload(name='Hotel Airone'))

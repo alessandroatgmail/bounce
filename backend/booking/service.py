@@ -9,7 +9,7 @@ from .models import Contribution, ContributionStatus, ExtraItem
 from membership.models import Membership, Discount
 
 from django.contrib.auth import get_user_model
-from utils.tasks import  send_email
+from utils.tasks import  send_email, send_email_to_address
 from event.models import Event, Frequency
 from .tasks import send_email_accept_email
 from .utils import book_events_for_contribution, _recurring_children_window
@@ -129,23 +129,54 @@ def _notify_free_festival_partners(booker, partner_events: dict) -> None:
     """One email per partner named across a free festival's event_ids,
     not one per event — same "one email however many events" rule as
     create_partner_contributions_for_user's activation hook. Keyed by
-    partner user, value is a list of (event, partner_role) — partner_role
-    being the role THIS partner was booked as for that event (may be
-    None), so the email can say what they'll be dancing, not just where."""
+    the partner's email — the identifier actually given in the request
+    — rather than a resolved User, since this endpoint accepts naming a
+    partner purely by email even when nobody is registered with it yet
+    (see TestFreeFestivalUnresolvedPartnerEmailIsAccepted); sent via
+    send_email_to_address since there may be no account/user_id to send
+    through. When that email does belong to an active account, its
+    first_name personalizes the greeting; otherwise it's left blank.
+    Value is a list of (event, partner_role) — partner_role being the
+    role THIS partner was booked as for that event (may be None), so the
+    email can say what they'll be dancing, not just where."""
     from django.conf import settings
 
+    User = get_user_model()
     booker_name = f"{booker.first_name} {booker.last_name}".strip()
-    for partner, events in partner_events.items():
-        send_email.delay(
-            partner.id,
+    for email, events in partner_events.items():
+        partner_user = User.objects.filter(email__iexact=email).first()
+        send_email_to_address.delay(
+            email,
             template='free_festival_partner_added_email',
             context={
-                'first_name': partner.first_name,
+                'first_name': partner_user.first_name if partner_user else '',
                 'booker_name': booker_name,
                 'events': [
                     {'name': event.name, 'role': role.name if role else None}
                     for event, role in events
                 ],
+                'url': settings.FRONTEND_URL + '/student',
+            },
+            language=partner_user.language if partner_user else 'it',
+        )
+
+def _notify_accommodation_friends(booker, roommates: list, event: Event) -> None:
+    """One email per roommate named on a "friends" accommodation room,
+    telling them who added them and for which event — same "resolved
+    account only" rule as the rest of this booking: an unresolved
+    roommate_email never reaches this far since validate() already
+    requires each one to match an active account."""
+    from django.conf import settings
+
+    booker_name = f"{booker.first_name} {booker.last_name}".strip()
+    for roommate in roommates:
+        send_email.delay(
+            roommate.id,
+            template='accommodation_friends_room_added_email',
+            context={
+                'first_name': roommate.first_name,
+                'booker_name': booker_name,
+                'event_name': event.name,
                 'url': settings.FRONTEND_URL + '/student',
             },
         )
