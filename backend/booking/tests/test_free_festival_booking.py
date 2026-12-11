@@ -834,6 +834,33 @@ class TestFreeFestivalUnresolvedPartnerEmailIsAccepted:
         assert student_booking.partner_id is None
         assert User.objects.filter(email="nope@nowhere.com").exists() is False
 
+    def test_unresolved_partner_email_still_gets_notified(
+        self, student_client, student_user, world_data,
+    ):
+        """Naming a partner purely by email, with no account to resolve
+        partner_id to, must still notify that address directly — the
+        notification isn't gated on partner_id having resolved."""
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=2)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    {
+                        "event_id": children[0].id, "role_id": None,
+                        "partner_id": None, "partner_email": "nope@nowhere.com",
+                    },
+                    entry(children[1]),
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        assert any("nope@nowhere.com" in e.to for e in mail.outbox)
+
 
 # ── The invited partner later registering themselves links both sides ──────
 
@@ -1326,9 +1353,12 @@ class TestFreeFestivalWaitingList:
         assert children[0].name in student_email.body
         assert children[1].name not in student_email.body
 
-    def test_no_full_class_keeps_contribution_accepted_and_sends_no_waiting_email(
+    def test_no_full_class_keeps_contribution_accepted_and_sends_acceptance_email(
         self, student_client, student_user, world_data,
     ):
+        """A fully-accepted free-festival booking gets the same acceptance
+        email as any other booking (see service._dispatch_change_status_email),
+        not silence."""
         m = make_membership(max_events=2)
         festival, children = make_free_festival(m, n_children=2)
 
@@ -1344,7 +1374,7 @@ class TestFreeFestivalWaitingList:
         assert response.status_code == http_status.HTTP_201_CREATED
         contribution = Contribution.objects.get(pk=response.data["id"])
         assert contribution.status == "accepted"
-        assert not any(student_user.email in e.to for e in mail.outbox)
+        assert any(student_user.email in e.to for e in mail.outbox)
 
     def test_only_the_full_class_booking_is_marked_waiting(
         self, student_client, student_user, partner_client, world_data,

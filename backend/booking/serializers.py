@@ -1210,7 +1210,10 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                         room = AccommodationRoom.objects.create(
                             extra_item=accommodation_extra_item, event=event, type=AccomodationRoomType.FRIENDS,
                         )
-                        room.users.add(contribution.user, *accommodation.get('roommates', []))
+                        roommates = accommodation.get('roommates', [])
+                        room.users.add(contribution.user, *roommates)
+                        if roommates:
+                            service._notify_accommodation_friends(contribution.user, roommates, event)
 
             if tshirt:
                 tshirt_extra_item = tshirt['extra_item_id']
@@ -1350,16 +1353,19 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                                 student_booking.role = complementary_role
                                 update_fields.append('role')
                         student_booking.save(update_fields=update_fields)
-                if partner:
+                if partner_identifier_email:
                     # No Booking is created or merged for the partner here —
                     # this endpoint only ever creates a Booking for the
                     # booker's own registration. The partner is just
-                    # notified by email below; if/when they register
-                    # themselves for this same event, their own Booking is
-                    # what reconciles the pairing (surfaced to admin via
-                    # booking/register.py's partner_email matching), not
-                    # anything written from this side.
-                    partner_events.setdefault(partner, []).append((child_event, partner_role))
+                    # notified by email below, even if partner_id never
+                    # resolved to an account (keyed by email, not by a
+                    # resolved User — see service._notify_free_festival_partners);
+                    # if/when they register themselves for this same event,
+                    # their own Booking is what reconciles the pairing
+                    # (surfaced to admin via booking/register.py's
+                    # partner_email matching), not anything written from
+                    # this side.
+                    partner_events.setdefault(partner_identifier_email, []).append((child_event, partner_role))
             for fix_event in fix_events:
                 Booking.objects.get_or_create(
                     user=contribution.user,
@@ -1385,4 +1391,11 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                 service._notify_free_festival_partners(contribution.user, partner_events)
             if waiting_events:
                 service._notify_free_festival_waiting_list(contribution, waiting_events)
+            else:
+                service._dispatch_change_status_email(
+                    contribution_id=contribution.id,
+                    user_id=contribution.user.id,
+                    old_status=ContributionStatus.RECEIVED,
+                    new_status=ContributionStatus.ACCEPTED,
+                )
             return contribution

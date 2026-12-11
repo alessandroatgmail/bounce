@@ -158,6 +158,17 @@ class Contribution(models.Model):
                 notify_next_waiting.delay(event.id, self.role_id)
                 if event.multi_events and not event.free and self.level_id:
                     promote_waiting_for_level.delay(event.id, self.level_id)
+            # A cancelled "friends" roommate leaves a bed admin needs to
+            # reassign by hand (AccommodationRoomViewSet already lets them
+            # pick anyone via user_ids) — the rest of the room just needs
+            # to be told that friend didn't pay.
+            friend_rooms = AccommodationRoom.objects.filter(
+                users=self.user, type=AccomodationRoomType.FRIENDS, event__in=self.events.all(),
+            )
+            for room in friend_rooms:
+                room.users.remove(self.user)
+                from booking.tasks import notify_roommates_of_cancelled_friend
+                notify_roommates_of_cancelled_friend.delay(room.id, self.user.id)
 
         self._previous_status = self.status
 

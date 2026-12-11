@@ -5,9 +5,10 @@ from django.core import mail
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from booking.models import Contribution, ContributionStatus
+from booking.models import AccommodationRoom, AccomodationRoomType, Contribution, ContributionStatus, ExtraItem
 from booking.tasks import cancel_expired_contributions
 from event.models import Event
+from users.models import User
 from utils.mock_event import make_event_payload
 
 
@@ -133,6 +134,16 @@ class TestExpiryReminderEmail:
         assert len(mail.outbox) == 1
         assert subject_user.email in mail.outbox[0].to
 
+    def test_reminder_sent_four_days_before_deadline(self, db, subject_user, world_data):
+        # payment_days=7, date=3 days ago → deadline in 4 days
+        event = make_event(payment_days=7)
+        make_contribution(subject_user, event, days_ago=3)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert subject_user.email in mail.outbox[0].to
+
     def test_reminder_not_sent_three_days_before_deadline(self, db, subject_user, world_data):
         # payment_days=5, date=2 days ago → deadline in 3 days
         event = make_event(payment_days=5)
@@ -181,6 +192,101 @@ class TestExpiryReminderEmail:
 
         assert len(mail.outbox) == 2
 
+    def test_last_call_reminder_flags_context_as_last_call(self, db, subject_user, world_data):
+        from post_office.models import EmailTemplate
+
+        template = EmailTemplate.objects.get(
+            name='contribution_expiry_reminder_email', language=subject_user.language
+        )
+        template.subject += '{% if last_call %} LAST CALL{% endif %}'
+        template.save()
+
+        # payment_days=5, date=3 days ago → deadline in 2 days (last call)
+        event = make_event(payment_days=5)
+        make_contribution(subject_user, event, days_ago=3)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert 'LAST CALL' in mail.outbox[0].subject
+
+    def test_first_reminder_does_not_flag_context_as_last_call(self, db, subject_user, world_data):
+        from post_office.models import EmailTemplate
+
+        template = EmailTemplate.objects.get(
+            name='contribution_expiry_reminder_email', language=subject_user.language
+        )
+        template.subject += '{% if last_call %} LAST CALL{% endif %}'
+        template.save()
+
+        # payment_days=7, date=3 days ago → deadline in 4 days (first reminder)
+        event = make_event(payment_days=7)
+        make_contribution(subject_user, event, days_ago=3)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert 'LAST CALL' not in mail.outbox[0].subject
+
+    def test_reminder_includes_accommodation_room_info(self, db, subject_user, world_data):
+        from post_office.models import EmailTemplate
+
+        template = EmailTemplate.objects.get(
+            name='contribution_expiry_reminder_email', language=subject_user.language
+        )
+        template.content += (
+            ' {% if accommodation %}Room: {{ accommodation.extra_item_name }} '
+            '({{ accommodation.room_type }}){% endif %}'
+        )
+        template.save()
+
+        event = make_event(payment_days=5)
+        extra_item = ExtraItem.objects.create(
+            name='Airone', name_it='Airone', name_en='Airone', value=100,
+        )
+        contribution = make_contribution(subject_user, event, days_ago=3)
+        contribution.extra_items.add(extra_item)
+        room = AccommodationRoom.objects.create(
+            extra_item=extra_item, event=event, type=AccomodationRoomType.FRIENDS,
+        )
+        room.users.add(subject_user)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert 'Room: Airone (friends)' in mail.outbox[0].body
+
+    def test_reminder_includes_friends_roommates(self, db, subject_user, world_data):
+        from post_office.models import EmailTemplate
+
+        template = EmailTemplate.objects.get(
+            name='contribution_expiry_reminder_email', language=subject_user.language
+        )
+        template.content += (
+            ' {% for rm in accommodation.roommates %}{{ rm.first_name }} {% endfor %}'
+        )
+        template.save()
+
+        event = make_event(payment_days=5)
+        extra_item = ExtraItem.objects.create(
+            name='Airone', name_it='Airone', name_en='Airone', value=100,
+        )
+        contribution = make_contribution(subject_user, event, days_ago=3)
+        contribution.extra_items.add(extra_item)
+        roommate = User.objects.create_user(
+            email='roommate@bounce.com', password='StrongPass123!',
+            first_name='Marco', is_active=True,
+        )
+        room = AccommodationRoom.objects.create(
+            extra_item=extra_item, event=event, type=AccomodationRoomType.FRIENDS,
+        )
+        room.users.add(subject_user, roommate)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert 'Marco' in mail.outbox[0].body
+
     def test_reminder_email_includes_deadline(self, db, subject_user, world_data):
         from post_office.models import EmailTemplate
 
@@ -201,6 +307,37 @@ class TestExpiryReminderEmail:
         # Django templates render dates through localized formatting
         # (e.g. "Aug. 22, 2026"), not date.__str__'s ISO form.
         assert date_format(expected_deadline) in mail.outbox[0].body
+
+
+class TestFriendsRoomNotifiedOnCancellation:
+
+    def test_cancelling_friend_removes_them_from_room_and_notifies_remaining_roommates(
+        self, db, subject_user, world_data
+    ):
+        event = make_event(payment_days=3)
+        extra_item = ExtraItem.objects.create(
+            name='Airone', name_it='Airone', name_en='Airone', value=100,
+        )
+        roommate = User.objects.create_user(
+            email='roommate@bounce.com', password='StrongPass123!',
+            first_name='Marco', is_active=True,
+        )
+        room = AccommodationRoom.objects.create(
+            extra_item=extra_item, event=event, type=AccomodationRoomType.FRIENDS,
+        )
+        room.users.add(subject_user, roommate)
+        contribution = make_contribution(subject_user, event, days_ago=10)
+        contribution.extra_items.add(extra_item)
+
+        cancel_expired_contributions()
+
+        room.refresh_from_db()
+        assert subject_user not in room.users.all()
+        assert roommate in room.users.all()
+        assert len(mail.outbox) == 2
+        recipients = [set(m.to) for m in mail.outbox]
+        assert any(roommate.email in r for r in recipients)
+        assert any(subject_user.email in r for r in recipients)
 
 
 class TestDeadlineUsesAcceptedDate:
