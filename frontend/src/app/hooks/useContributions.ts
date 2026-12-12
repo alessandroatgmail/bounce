@@ -19,6 +19,7 @@ export interface Contribution {
   status: ContributionStatus;
   amount: string;
   user: number;
+  user_email: string;
   events: { id: number; name: string }[];
   membership: number | null;
   start_date: string | null;
