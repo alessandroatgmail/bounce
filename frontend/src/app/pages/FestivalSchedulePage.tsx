@@ -327,7 +327,6 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   perEventPartnerEmails: Record<number, string>;
   onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
   onContinue: () => void;
-  onCanContinueChange: (canContinue: boolean) => void;
 }>(function RegistrationPanel({
   festival,
   accessToken,
@@ -347,7 +346,6 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   perEventPartnerEmails,
   onPerEventPartnerEmailChange,
   onContinue,
-  onCanContinueChange,
 }, ref) {
   const { t, language } = useLanguage();
   // Shown preemptively off the whole festival's children, not just the
@@ -396,37 +394,41 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
     || (!ev.already_booked && ((isFlexible && eventHasRoles(ev)) || (hasRoles && !sharedPartner))),
   );
 
-  // Blocks the Continue button outright rather than only catching it on
-  // click (see handleContinue below, which still runs this same check —
-  // kept as a defensive fallback and to populate the per-event error rows).
-  // An email that doesn't resolve to an account no longer blocks anything
-  // here — book-free-festival accepts a partner named by email alone and
-  // stores it for admin to resolve once that person registers themselves.
-  // Only a genuinely blank "shared partner" choice still blocks: "Stesso
-  // partner" is one partner for every class, so leaving it blank is just
-  // missing, not a choice. "Partner diversi" is legitimately per-class —
-  // some classes with a partner, some solo — so blank stays valid there,
-  // same as solo itself.
-  const hasMissingSharedPartner = selectedEvents.some(ev => {
-    if (ev.already_booked) return false;
-    const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
-    return partnerChoice === 'shared' && email.trim().length === 0;
-  });
 
-  const canRegister =
-    (!hasMemberships || !!selectedMembershipId) &&
-    roleSatisfied &&
-    hasSelectedAll &&
-    !hasMissingSharedPartner;
-
-  // Only a client-side pre-check here — the actual submission now happens
-  // from the recap step (see FestivalSchedulePage's own handleRegister),
-  // once extras (if any) have also been chosen. A missing shared partner
-  // is already known at this point though, so there's no reason to let
-  // the student reach the recap only to bounce back here for the same fix.
+  // The button is never disabled — every requirement below is instead
+  // surfaced as a readable list in the error dialog on click, so the
+  // student always sees exactly what's still missing instead of just a
+  // greyed-out button. Only a client-side pre-check here — the actual
+  // submission still happens from the recap step (see
+  // FestivalSchedulePage's own handleRegister), once extras (if any) have
+  // also been chosen.
   const handleContinue = () => {
     setDialogErrors([]);
     setPerEventErrors({});
+
+    const errors: string[] = [];
+
+    if (hasMemberships && !selectedMembershipId) {
+      errors.push(language === 'it' ? 'Seleziona un piano per continuare.' : 'Select a plan to continue.');
+    }
+
+    if (!hasSelectedAll && remaining !== null && remaining > 0) {
+      errors.push(language === 'it'
+        ? `Seleziona ancora ${remaining} ${remaining === 1 ? 'lezione' : 'lezioni'} per continuare.`
+        : `Select ${remaining} more ${remaining === 1 ? 'class' : 'classes'} to continue.`);
+    }
+
+    if (anySelectedHasRoles) {
+      if (isFlexible) {
+        if (!allPerEventRolesSet) {
+          errors.push(language === 'it'
+            ? 'Seleziona un ruolo per ogni lezione scelta.'
+            : 'Select a role for each class you chose.');
+        }
+      } else if (!selectedRoleId) {
+        errors.push(language === 'it' ? 'Seleziona il tuo ruolo.' : 'Select your role.');
+      }
+    }
 
     const missingPartnerEvents = selectedEvents.filter(ev => {
       // Already booked here as someone else's partner — no partner input
@@ -439,7 +441,11 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
     if (missingPartnerEvents.length > 0) {
       const message = t('festival.registration.partnerEmailRequired');
       setPerEventErrors(Object.fromEntries(missingPartnerEvents.map(ev => [ev.id, message])));
-      setDialogErrors(missingPartnerEvents.map(ev => `${ev.name}: ${message}`));
+      errors.push(...missingPartnerEvents.map(ev => `${ev.name}: ${message}`));
+    }
+
+    if (errors.length > 0) {
+      setDialogErrors(errors);
       return;
     }
 
@@ -449,10 +455,6 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   useImperativeHandle(ref, () => ({
     continue: handleContinue,
   }), [handleContinue]);
-
-  useEffect(() => {
-    onCanContinueChange(canRegister);
-  }, [canRegister, onCanContinueChange]);
 
   if (festival.already_booked) {
     return (
@@ -502,9 +504,8 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
           </div>
         )}
         <Button
-          disabled={!canRegister}
           onClick={handleContinue}
-          className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white disabled:opacity-50"
+          className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
         >
           {festival.available_extra_items.length > 0
             ? t('festival.extras.continue')
@@ -778,10 +779,9 @@ export function FestivalSchedulePage() {
   // Selection state
   const [selectedMembershipId, setSelectedMembershipId] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState('');
-  // Mirrors RegistrationPanel's own canRegister, so the second "continue"
-  // button below the day picker can match the one inside it exactly.
+  // Lets the second "continue" button below the day picker trigger the
+  // same validated handler as the one inside RegistrationPanel.
   const registrationPanelRef = useRef<RegistrationPanelHandle>(null);
-  const [canContinueFromSchedule, setCanContinueFromSchedule] = useState(false);
   const [selectedEventIds, setSelectedEventIds] = useState<Set<number>>(new Set());
   // Per-class role, only used when selectedRoleId === FLEXIBLE_ROLE.
   const [perEventRoleIds, setPerEventRoleIds] = useState<Record<number, string>>({});
@@ -1175,7 +1175,6 @@ export function FestivalSchedulePage() {
             perEventPartnerEmails={perEventPartnerEmails}
             onPerEventPartnerEmailChange={handlePerEventPartnerEmailChange}
             onContinue={() => setStep(festival.available_extra_items.length > 0 ? 'extras' : 'recap')}
-            onCanContinueChange={setCanContinueFromSchedule}
           />
 
           {/* Event selection counter */}
@@ -1255,9 +1254,8 @@ export function FestivalSchedulePage() {
           {!festival.already_booked && (
             <div className="flex justify-end">
               <Button
-                disabled={!canContinueFromSchedule}
                 onClick={() => registrationPanelRef.current?.continue()}
-                className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white disabled:opacity-50"
+                className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
               >
                 {festival.available_extra_items.length > 0
                   ? t('festival.extras.continue')

@@ -5,13 +5,13 @@ from datetime import date
 
 from dateutil.relativedelta import relativedelta
 
-from .models import Contribution, ContributionStatus, ExtraItem
+from .models import AccommodationRoom, Booking, Contribution, ContributionStatus, ExtraItem
 from membership.models import Membership, Discount
 
 from django.contrib.auth import get_user_model
 from utils.tasks import  send_email, send_email_to_address
 from event.models import Event, Frequency
-from .tasks import send_email_accept_email
+from .tasks import notify_roommates_of_cancelled_friend, send_email_accept_email
 from .utils import book_events_for_contribution, _recurring_children_window
 
 def _create_partner_contribution(original: Contribution, partner: get_user_model()) -> Contribution:
@@ -422,6 +422,62 @@ def _check_extras(contribution: Contribution) -> bool:
                 if roles[max_key] < roles[min_key] + event.extras:
                     return True
     return False
+
+
+def cancel_contribution(contribution: Contribution) -> None:
+    """Admin-triggered cancellation (as opposed to the self-service destroy
+    or the payment-expiry task, neither of which this touches): marks the
+    contribution CANCELLED and deletes every Booking tied to it (its own
+    registration on the event/festival and on each chosen child event) —
+    outright deletion, not a status flip, since `delete_contribution` right
+    after this needs nothing left referencing the contribution via the
+    PROTECT'd `contribution` FK.
+
+    Also cleans up what the model's own cancellation hook doesn't: a
+    Booking where this user was named as someone else's partner (that
+    booking stays — the primary registrant didn't cancel anything — only
+    the `partner`/`partner_email` fields are cleared), and any
+    accommodation room this user is still sitting in — a single-occupancy
+    room is deleted outright since an empty one serves no purpose, any
+    other room (friends or a shared admin-assigned one) just loses this
+    occupant, with the remaining roommate(s) notified.
+
+    Only ever safe for a free-choice festival contribution (multi_events
+    and free) — the Booking-deleting/room-cleanup logic above was built
+    and tested against that shape; a regular membership or fixed-choice
+    festival contribution is rejected rather than silently mishandled.
+    """
+    if not contribution.events.filter(multi_events=True, free=True).exists():
+        raise ValueError('Only a free-festival contribution can be cancelled through this endpoint.')
+
+    contribution.status = ContributionStatus.CANCELLED
+    contribution.save(update_fields=['status'])
+
+    events = contribution.events.all()
+
+    Booking.objects.filter(contribution=contribution).delete()
+    Booking.objects.filter(partner=contribution.user, event__in=events).update(
+        partner=None, partner_email=None,
+    )
+
+    rooms = AccommodationRoom.objects.filter(users=contribution.user, event__in=events)
+    for room in rooms:
+        accommodation_type = getattr(room.extra_item, 'accommodation_type', None)
+        if accommodation_type and accommodation_type.occupants_per_room == 1:
+            room.delete()
+        else:
+            room.users.remove(contribution.user)
+            notify_roommates_of_cancelled_friend.delay(room.id, contribution.user.id)
+
+
+def delete_contribution(contribution: Contribution) -> None:
+    """Permanently removes a contribution. Only ever safe to call once it's
+    CANCELLED and `cancel_contribution` has already cleared out whatever
+    else PROTECTs it (its own Bookings) — guarded explicitly here rather
+    than trusted to the caller, since a hard delete can't be undone."""
+    if contribution.status != ContributionStatus.CANCELLED:
+        raise ValueError('Only a cancelled contribution can be permanently deleted.')
+    contribution.delete()
 
 
 

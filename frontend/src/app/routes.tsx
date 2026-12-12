@@ -14,6 +14,7 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { PaymentSuccess } from './pages/PaymentSuccess';
 import { EventRegisterPage } from './pages/EventRegisterPage';
 import { FestivalManagePage } from './pages/FestivalManagePage';
+import { ContributionDetailPage } from './pages/ContributionDetailPage';
 import { EventDescriptionEditorPage } from './pages/EventDescriptionEditorPage';
 import { EventDetailPage } from './pages/EventDetailPage';
 import { TermsAndConditions } from './pages/TermsAndConditions';
@@ -82,6 +83,10 @@ export const router = createBrowserRouter([
       {
         path: 'admin/festivals/:eventId/manage',
         Component: FestivalManagePage,
+      },
+      {
+        path: 'admin/festivals/:eventId/contributions/:contributionId',
+        Component: ContributionDetailPage,
       },
       {
         path: 'admin/events/:eventId/description',
