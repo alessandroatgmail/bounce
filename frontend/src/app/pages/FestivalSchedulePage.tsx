@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useMemo, useState, useEffect, useCallback, useRef } from 'react';
+import { Fragment, lazy, Suspense, useMemo, useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ArrowLeft, ChevronDown, ChevronUp, Loader2, CheckCircle, AlertCircle, Lock, Info } from 'lucide-react';
@@ -68,6 +68,7 @@ function ScheduleClassCard({
   isDisabled,
   colors,
   onToggle,
+  showRoom = false,
 }: {
   ev: EventSimple;
   isFixed: boolean;
@@ -75,6 +76,11 @@ function ScheduleClassCard({
   isDisabled: boolean;
   colors: Record<string, string> | undefined;
   onToggle: () => void;
+  // The room is otherwise conveyed by the accordion/column it sits under
+  // (room-grouped mobile accordion, or the desktop table's room header) —
+  // only the time-grouped mobile view (see DayScheduleGrid) needs it on
+  // the card itself, since several rooms share that view's section.
+  showRoom?: boolean;
 }) {
   const { t, language } = useLanguage();
   const it = language === 'it';
@@ -126,6 +132,12 @@ function ScheduleClassCard({
         {ev.start_date.slice(11, 16)}–{ev.end_date.slice(11, 16)}
         {ev.level && ` · ${ev.level.name}`}
       </div>
+      {showRoom && (
+        <div className="opacity-90 text-[11px] flex items-center gap-1 truncate">
+          <span className="truncate">{ev.room.name}</span>
+          <MapLink location={ev.room.location} className="text-white/80 hover:text-white" />
+        </div>
+      )}
       {ev.artists.length > 0 && (
         <div className="opacity-80 text-[11px] truncate">{ev.artists.map(a => a.full_name).join(', ')}</div>
       )}
@@ -184,23 +196,26 @@ function DayScheduleGrid({
     [dayEvents],
   );
 
-  const roomsWithEvents = useMemo(
-    () => day.rooms
-      .map(fr => ({
-        room: fr,
+  // One section per distinct start time, each listing every room's class at
+  // that time. Rooms within a time slot are just alphabetical; there's no
+  // room ordering elsewhere to match.
+  const timesWithEvents = useMemo(
+    () => times
+      .map(time => ({
+        time,
         events: dayEvents
-          .filter(e => e.room.id === fr.room.id)
-          .sort((a, b) => a.start_date.localeCompare(b.start_date)),
+          .filter(e => e.start_date.slice(11, 16) === time)
+          .sort((a, b) => a.room.name.localeCompare(b.room.name)),
       }))
-      .filter(r => r.events.length > 0),
-    [day.rooms, dayEvents],
+      .filter(t => t.events.length > 0),
+    [times, dayEvents],
   );
 
   if (day.rooms.length === 0) {
     return <p className="text-sm text-gray-400 py-8 text-center">{t('festival.schedule.noRooms')}</p>;
   }
 
-  const cardFor = (ev: EventSimple) => {
+  const cardFor = (ev: EventSimple, showRoom = false) => {
     const isFixed = fixedEventIds.has(ev.id);
     const isSelected = isFixed || selectedEventIds.has(ev.id);
     const isDisabled = !isFixed && !isSelected && (!canSelectMore || blockedEventIds.has(ev.id));
@@ -213,6 +228,7 @@ function DayScheduleGrid({
         isDisabled={isDisabled}
         colors={availability[ev.id]}
         onToggle={() => onToggleEvent(ev.id)}
+        showRoom={showRoom}
       />
     );
   };
@@ -250,24 +266,17 @@ function DayScheduleGrid({
         </div>
       </div>
 
-      {/* Mobile: room accordion, classes listed chronologically per room */}
-      <Accordion type="multiple" defaultValue={roomsWithEvents.map(r => `room-${r.room.id}`)} className="md:hidden">
-        {roomsWithEvents.map(({ room, events }) => (
-          <AccordionItem key={room.id} value={`room-${room.id}`}>
+      {/* Mobile: time accordion, one section per start time, every room's
+          class at that time listed together (room shown on each card). */}
+      <Accordion type="multiple" defaultValue={timesWithEvents.map(t => `time-${t.time}`)} className="md:hidden">
+        {timesWithEvents.map(({ time, events }) => (
+          <AccordionItem key={time} value={`time-${time}`}>
             <AccordionTrigger className="text-sm text-gray-700">
-              <span>
-                <span className="flex items-center gap-1">
-                  {room.room.name}
-                  <MapLink location={room.room.location} className="text-gray-400 hover:text-[#e67e22]" />
-                </span>
-                <span className="block text-xs text-gray-500 font-normal">
-                  {formatLocation(room.room.location)}
-                </span>
-              </span>
+              <span className="font-medium">{time}</span>
             </AccordionTrigger>
             <AccordionContent>
               <div className="space-y-2">
-                {events.map(ev => cardFor(ev))}
+                {events.map(ev => cardFor(ev, true))}
               </div>
             </AccordionContent>
           </AccordionItem>
@@ -292,7 +301,34 @@ function eventHasRoles(ev: EventSimple): boolean {
 
 // ── Registration panel (controlled) ──────────────────────────────────────────
 
-function RegistrationPanel({
+// Exposed so the parent can also trigger the same validated "continue" from
+// a second button placed after the day schedule — the day picker lives
+// outside this component, so a plain prop can't reach the handler here.
+export interface RegistrationPanelHandle {
+  continue: () => void;
+}
+
+const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
+  festival: EventDetail;
+  accessToken: string | null;
+  selectedMembershipId: string;
+  onMembershipChange: (v: string) => void;
+  selectedRoleId: string;
+  onRoleChange: (v: string) => void;
+  maxEvents: number | null;
+  selectedEvents: EventSimple[];
+  perEventRoleIds: Record<number, string>;
+  onPerEventRoleChange: (eventId: number, roleId: string) => void;
+  sharedPartner: boolean;
+  partnerChoice: PartnerChoice;
+  onPartnerChoiceChange: (choice: PartnerChoice) => void;
+  partnerEmail: string;
+  onPartnerEmailChange: (v: string) => void;
+  perEventPartnerEmails: Record<number, string>;
+  onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
+  onContinue: () => void;
+  onCanContinueChange: (canContinue: boolean) => void;
+}>(function RegistrationPanel({
   festival,
   accessToken,
   selectedMembershipId,
@@ -311,28 +347,8 @@ function RegistrationPanel({
   perEventPartnerEmails,
   onPerEventPartnerEmailChange,
   onContinue,
-}: {
-  festival: EventDetail;
-  accessToken: string | null;
-  selectedMembershipId: string;
-  onMembershipChange: (v: string) => void;
-  selectedRoleId: string;
-  onRoleChange: (v: string) => void;
-  maxEvents: number | null;
-  selectedEvents: EventSimple[];
-  perEventRoleIds: Record<number, string>;
-  onPerEventRoleChange: (eventId: number, roleId: string) => void;
-  // Derived at the parent from partnerChoice (!== 'per_event') — kept as
-  // its own prop since it's what detailRows/submission already key off.
-  sharedPartner: boolean;
-  partnerChoice: PartnerChoice;
-  onPartnerChoiceChange: (choice: PartnerChoice) => void;
-  partnerEmail: string;
-  onPartnerEmailChange: (v: string) => void;
-  perEventPartnerEmails: Record<number, string>;
-  onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
-  onContinue: () => void;
-}) {
+  onCanContinueChange,
+}, ref) {
   const { t, language } = useLanguage();
   // Shown preemptively off the whole festival's children, not just the
   // currently selected ones — otherwise this scaffolding (role picker,
@@ -429,6 +445,14 @@ function RegistrationPanel({
 
     onContinue();
   };
+
+  useImperativeHandle(ref, () => ({
+    continue: handleContinue,
+  }), [handleContinue]);
+
+  useEffect(() => {
+    onCanContinueChange(canRegister);
+  }, [canRegister, onCanContinueChange]);
 
   if (festival.already_booked) {
     return (
@@ -629,7 +653,7 @@ function RegistrationPanel({
     </AlertDialog>
     </>
   );
-}
+});
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -754,6 +778,10 @@ export function FestivalSchedulePage() {
   // Selection state
   const [selectedMembershipId, setSelectedMembershipId] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState('');
+  // Mirrors RegistrationPanel's own canRegister, so the second "continue"
+  // button below the day picker can match the one inside it exactly.
+  const registrationPanelRef = useRef<RegistrationPanelHandle>(null);
+  const [canContinueFromSchedule, setCanContinueFromSchedule] = useState(false);
   const [selectedEventIds, setSelectedEventIds] = useState<Set<number>>(new Set());
   // Per-class role, only used when selectedRoleId === FLEXIBLE_ROLE.
   const [perEventRoleIds, setPerEventRoleIds] = useState<Record<number, string>>({});
@@ -1128,6 +1156,7 @@ export function FestivalSchedulePage() {
 
           {/* Registration */}
           <RegistrationPanel
+            ref={registrationPanelRef}
             festival={festival}
             accessToken={accessToken}
             selectedMembershipId={selectedMembershipId}
@@ -1146,6 +1175,7 @@ export function FestivalSchedulePage() {
             perEventPartnerEmails={perEventPartnerEmails}
             onPerEventPartnerEmailChange={handlePerEventPartnerEmailChange}
             onContinue={() => setStep(festival.available_extra_items.length > 0 ? 'extras' : 'recap')}
+            onCanContinueChange={setCanContinueFromSchedule}
           />
 
           {/* Event selection counter */}
@@ -1216,6 +1246,23 @@ export function FestivalSchedulePage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Same "continue" as the Registration panel above, repeated here
+              so picking classes further down the schedule doesn't force a
+              scroll back to the top just to move on. */}
+          {!festival.already_booked && (
+            <div className="flex justify-end">
+              <Button
+                disabled={!canContinueFromSchedule}
+                onClick={() => registrationPanelRef.current?.continue()}
+                className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white disabled:opacity-50"
+              >
+                {festival.available_extra_items.length > 0
+                  ? t('festival.extras.continue')
+                  : t('festival.registration.recap')}
+              </Button>
             </div>
           )}
         </>

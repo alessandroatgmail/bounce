@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
 import { Label } from './ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { ConsentCommunicationItem } from './ConsentCommunicationItem';
 import { PartnerEmailInput } from './PartnerEmailInput';
+import GenderPromptDialog from './GenderPromptDialog';
+import { useAuth } from '../contexts/AuthContext';
 import type { AccommodationRoomType, EventDetail, EventSimple } from '../hooks/useEvents';
 import type { Communication } from '../hooks/useCommunications';
 
@@ -100,6 +104,19 @@ export default function FestivalExtraSteps({
   onBackFromRecap: () => void;
   onConfirm: () => void;
 }) {
+  const { user, updateUser } = useAuth();
+  const [showGenderPrompt, setShowGenderPrompt] = useState(false);
+  // Gendered rooms (males-only/females-only) are only offered to a
+  // student who actually holds that gender; anyone else (no gender on
+  // file yet, or "other"/"prefer not to say") only sees mixed/friends —
+  // the unset case is what triggers the gender prompt below instead of
+  // opening this select at all.
+  const allowedRoomTypes: AccommodationRoomType[] = user?.gender === 'male'
+    ? ['all males', 'mixed', 'friends']
+    : user?.gender === 'female'
+      ? ['females', 'mixed', 'friends']
+      : ['mixed', 'friends'];
+
   // Computed up here, not just inside the 'extras' branch, so the recap
   // step can show what was picked without recomputing it differently.
   const accommodationOptions = festival.available_extra_items.filter(i => i.accommodation_type !== null);
@@ -165,17 +182,27 @@ export default function FestivalExtraSteps({
         </h2>
 
         {festival.required_acsi_extra_item && (
-          // Billed automatically on registration (no card, or an expiring
-          // one) — shown so the student isn't surprised by it later, but
-          // not a choice: see required_acsi_extra_item on the backend.
-          <div className="space-y-1.5 rounded-md border bg-gray-50 p-3">
-            <Label>{t('festival.extras.acsiRequired')}</Label>
-            <p className="text-sm font-medium text-[#2b2b2b]">
-              {festival.required_acsi_extra_item.name} (€{festival.required_acsi_extra_item.value})
-            </p>
-          </div>
+          // Billed automatically on registration (no choice, or an
+          // expiring one) — shown so the student isn't surprised by it
+          // later: see required_acsi_extra_item on the backend.
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('festival.extras.acsiRequired')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm font-medium text-[#2b2b2b]">
+                {festival.required_acsi_extra_item.name} (€{festival.required_acsi_extra_item.value})
+              </p>
+            </CardContent>
+          </Card>
         )}
 
+        {(accommodationOptions.length > 0 || accommodationAssignment) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('festival.extras.accommodationCardTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
         {accommodationAssignment ? (
           // Someone else already seated this student in a room (the
           // "friends" case) — locked, not editable: see
@@ -235,14 +262,40 @@ export default function FestivalExtraSteps({
                 <select
                   className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
                   value={accommodationRoomType}
+                  onMouseDown={e => {
+                    if (!user?.gender) {
+                      e.preventDefault();
+                      setShowGenderPrompt(true);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (!user?.gender) setShowGenderPrompt(true);
+                  }}
                   onChange={e => onSelectAccommodationRoomType(e.target.value as AccommodationRoomType | '')}
                 >
                   <option value="">{t('festival.extras.selectRoomType')}</option>
-                  <option value="females">{t('festival.extras.roomTypeFemale')}</option>
-                  <option value="all males">{t('festival.extras.roomTypeMale')}</option>
-                  <option value="mixed">{t('festival.extras.roomTypeMixed')}</option>
-                  <option value="friends">{t('festival.extras.roomTypeFriends')}</option>
+                  {allowedRoomTypes.includes('females') && (
+                    <option value="females">{t('festival.extras.roomTypeFemale')}</option>
+                  )}
+                  {allowedRoomTypes.includes('all males') && (
+                    <option value="all males">{t('festival.extras.roomTypeMale')}</option>
+                  )}
+                  {allowedRoomTypes.includes('mixed') && (
+                    <option value="mixed">{t('festival.extras.roomTypeMixed')}</option>
+                  )}
+                  {allowedRoomTypes.includes('friends') && (
+                    <option value="friends">{t('festival.extras.roomTypeFriends')}</option>
+                  )}
                 </select>
+                <GenderPromptDialog
+                  open={showGenderPrompt}
+                  accessToken={accessToken}
+                  t={t}
+                  onResolved={gender => {
+                    updateUser({ gender });
+                    setShowGenderPrompt(false);
+                  }}
+                />
               </div>
             )}
 
@@ -286,10 +339,16 @@ export default function FestivalExtraSteps({
             ))}
           </div>
         )}
+          </CardContent>
+        </Card>
+        )}
 
         {tshirtOptions.length > 0 && (
-          <div className="space-y-1.5">
-            <Label>{t('festival.extras.tshirt')}</Label>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('festival.extras.tshirt')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5">
             <select
               className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
               value={selectedTshirtExtraItemId}
@@ -305,8 +364,6 @@ export default function FestivalExtraSteps({
             {tshirtDescription && (
               <p className="text-sm text-gray-500 whitespace-pre-line">{tshirtDescription}</p>
             )}
-          </div>
-        )}
 
         {tshirtCommunications.length > 0 && (
           <div className="space-y-2">
@@ -320,6 +377,9 @@ export default function FestivalExtraSteps({
               />
             ))}
           </div>
+        )}
+          </CardContent>
+        </Card>
         )}
 
         <div className="flex justify-between">

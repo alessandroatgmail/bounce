@@ -39,7 +39,7 @@ class BounceUserAdmin(BaseUserAdmin):
 
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("first_name", "last_name", "phone", "date_of_birth", "place_of_birth", "ci")}),
+        ("Personal info", {"fields": ("first_name", "last_name", "phone", "gender", "date_of_birth", "place_of_birth", "ci")}),
         ("Address", {"fields": ("address", "city", "postal_code", "country")}),
         ("ACSI", {"fields": ("acsi", "acsi_number", "acsi_starting_date", "acsi_expiration_date")}),
         ("Consents", {"fields": ("privacy_consent", "marketing_consent")}),
