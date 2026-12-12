@@ -17,6 +17,7 @@ from event.models import Event
 from membership.models import Membership
 from .models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, Contribution, ContributionStatus, ExtraItem, RegistrationLog, TShirtType, TShirtCollection
 from .serializers import AccommodationRoomSerializer, AccommodationTypeSerializer, AcsiExtraItemSerializer, BookingSerializer, ContributionAdminListSerializer, ContributionOverviewSerializer, ContributionSerializer, ExtraItemSerializer, FestivalContributionSerializer, FreeFestivalContributionSerializer, TShirtCollectionSerializer, TShirtTypeSerializer, UserBookingSerializer, UserContributionSerializer, _validate_membership_events
+from .service import cancel_contribution, delete_contribution
 from .utils import sync_bookings
 from utils.tasks import send_email
 
@@ -267,6 +268,16 @@ class ContributionViewSet(viewsets.ModelViewSet):
         if user_id:
             qs = qs.filter(user_id=user_id)
         return qs
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+        contribution = self.get_object()
+        try:
+            cancel_contribution(contribution)
+            delete_contribution(contribution)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ContributionOverviewViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
