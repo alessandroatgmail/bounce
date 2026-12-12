@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
 import { Label } from './ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from './ui/alert-dialog';
 import { ConsentCommunicationItem } from './ConsentCommunicationItem';
 import { PartnerEmailInput } from './PartnerEmailInput';
 import GenderPromptDialog from './GenderPromptDialog';
@@ -106,6 +110,7 @@ export default function FestivalExtraSteps({
 }) {
   const { user, updateUser } = useAuth();
   const [showGenderPrompt, setShowGenderPrompt] = useState(false);
+  const [dialogErrors, setDialogErrors] = useState<string[]>([]);
   // Gendered rooms (males-only/females-only) are only offered to a
   // student who actually holds that gender; anyone else (no gender on
   // file yet, or "other"/"prefer not to say") only sees mixed/friends —
@@ -170,12 +175,37 @@ export default function FestivalExtraSteps({
       || !!accommodationAssignment
       || declineAccommodation
       || !!selectedAccommodationExtraItemId;
+    // A room with more than one bed needs a room type before the booking
+    // API can place it anywhere — without this, "select a room but skip
+    // the type" would otherwise sail through to the POST and fail there.
+    const roomTypeChoiceMade = !showRoomType || !!accommodationRoomType;
     // All of them, both sections — the student can't continue until every
     // consent tied to whatever they've actually picked is checked.
     const extraItemCommunications = [...accommodationCommunications, ...tshirtCommunications];
     const extraItemConsentsSatisfied = extraItemCommunications.every(c => communicationChecks[c.id]);
 
+    // The button is never disabled — every unmet requirement is instead
+    // listed in a popup on click, same as the schedule step's own continue
+    // button, so the student always sees exactly what's still missing.
+    const handleContinueClick = () => {
+      const errors: string[] = [];
+      if (!accommodationChoiceMade) errors.push(t('festival.extras.accommodationChoiceRequired'));
+      if (!roomTypeChoiceMade) errors.push(t('festival.extras.roomTypeChoiceRequired'));
+      if (!roommateEmailsValid) errors.push(t('festival.extras.roommateEmailRequired'));
+      if (!extraItemConsentsSatisfied) {
+        errors.push(language === 'it'
+          ? 'Devi accettare tutte le comunicazioni richieste.'
+          : 'You must accept all the required communications.');
+      }
+      if (errors.length > 0) {
+        setDialogErrors(errors);
+        return;
+      }
+      onContinueToRecap();
+    };
+
     return (
+      <>
       <div className="max-w-2xl mx-auto space-y-6">
         <h2 className="text-sm font-semibold text-[#2b2b2b] uppercase tracking-wide">
           {t('festival.extras.title')}
@@ -296,6 +326,9 @@ export default function FestivalExtraSteps({
                     setShowGenderPrompt(false);
                   }}
                 />
+                {!roomTypeChoiceMade && (
+                  <p className="text-xs text-red-600">{t('festival.extras.roomTypeChoiceRequired')}</p>
+                )}
               </div>
             )}
 
@@ -387,14 +420,34 @@ export default function FestivalExtraSteps({
             <ArrowLeft className="size-4 mr-1" /> {t('festival.schedule.back')}
           </Button>
           <Button
-            disabled={!roommateEmailsValid || !extraItemConsentsSatisfied || !accommodationChoiceMade}
-            className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white disabled:opacity-50"
-            onClick={onContinueToRecap}
+            className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
+            onClick={handleContinueClick}
           >
             {t('festival.registration.recap')}
           </Button>
         </div>
       </div>
+      <AlertDialog open={dialogErrors.length > 0} onOpenChange={open => !open && setDialogErrors([])}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertCircle className="size-5 text-red-500" />
+              {t('festival.registration.errorDialogTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <ul className="list-disc pl-5 space-y-1 text-left">
+                {dialogErrors.map((message, idx) => <li key={idx}>{message}</li>)}
+              </ul>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setDialogErrors([])}>
+              OK
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      </>
     );
   }
 
