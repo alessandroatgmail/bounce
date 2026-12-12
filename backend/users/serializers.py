@@ -36,6 +36,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "phone",
+            "gender",
             "date_of_birth",
             "place_of_birth",
             "ci",
