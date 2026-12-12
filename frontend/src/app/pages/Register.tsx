@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Checkbox } from '../components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Separator } from '../components/ui/separator';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -36,6 +37,7 @@ export function Register() {
     surname: '',
     email: '',
     phone: '',
+    gender: '' as '' | 'male' | 'female' | 'other' | 'prefer_not_to_say',
     password: '',
     confirmPassword: '',
     street: '',
@@ -154,6 +156,7 @@ export function Register() {
       first_name: formData.name,
       last_name: formData.surname,
       phone: formData.phone,
+      gender: formData.gender || undefined,
       date_of_birth: formData.dateOfBirth,
       place_of_birth: Number(formData.placeOfBirth),
       ci: formData.fiscalCode,
@@ -310,7 +313,7 @@ export function Register() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
                   <div>
                     <Label htmlFor="fiscalCode">
                       {language === 'it' ? 'Codice Fiscale / N.I. Number' : 'Fiscal Code / N.I. Number'} <span className="text-red-500">*</span>
@@ -339,6 +342,25 @@ export function Register() {
                       className={errors.phone ? 'border-red-500' : ''}
                     />
                     {errors.phone && <p className="text-sm text-red-500 mt-1">{errors.phone}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="gender">
+                      {language === 'it' ? 'Genere' : 'Gender'}
+                    </Label>
+                    <Select
+                      value={formData.gender}
+                      onValueChange={v => setFormData(prev => ({ ...prev, gender: v as typeof prev.gender }))}
+                    >
+                      <SelectTrigger id="gender">
+                        <SelectValue placeholder={language === 'it' ? 'Seleziona...' : 'Select...'} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="male">{language === 'it' ? 'Maschio' : 'Male'}</SelectItem>
+                        <SelectItem value="female">{language === 'it' ? 'Femmina' : 'Female'}</SelectItem>
+                        <SelectItem value="other">{language === 'it' ? 'Altro / Non binario' : 'Other / Non-binary'}</SelectItem>
+                        <SelectItem value="prefer_not_to_say">{language === 'it' ? 'Preferisco non dirlo' : 'Prefer not to say'}</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               </div>
