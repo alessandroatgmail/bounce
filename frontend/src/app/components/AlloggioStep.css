@@ -1,0 +1,689 @@
+/* ==========================================================================
+   Passo "Alloggio" – stili
+   Il font viene ereditato dal sito. Colori e misure sono variabili CSS:
+   sovrascrivile su .alloggio per adattarle al tema del festival.
+   Mobile first: sotto i 640px card e bottoni vanno in colonna.
+   ========================================================================== */
+
+.alloggio,
+.gmodal {
+  --al-text: #1f2023;
+  --al-muted: #5f6470;
+  --al-body: #3d4049;
+  --al-border: #dfe1e6;
+  --al-border-soft: #e3e4e8;
+  --al-surface: #ffffff;
+  --al-surface-alt: #f3f4f6;
+  --al-surface-sel: #f1f2f4;
+  --al-primary: #2b2b2b;
+  --al-accent: #2563eb;
+  --al-hover: #a8581b; /* arancio scurito: contrasto AA con testo bianco */
+  --al-warm-bg: #fcecd8;
+  --al-warm-title: #6b3409;
+  --al-warm-text: #4a2507;
+  --al-error: #b42318;
+  --al-radius: 10px;
+  --al-radius-btn: 6px;
+  color: var(--al-text);
+  box-sizing: border-box;
+}
+
+.alloggio *,
+.alloggio *::before,
+.alloggio *::after,
+.gmodal *,
+.gmodal *::before,
+.gmodal *::after {
+  box-sizing: inherit;
+}
+
+.alloggio p,
+.gmodal p {
+  margin: 0;
+}
+
+/* ---------- Contenitore ---------- */
+
+.alloggio {
+  background: var(--al-surface);
+  border: 1px solid var(--al-border-soft);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+@media (min-width: 640px) {
+  .alloggio {
+    padding: 36px;
+    gap: 32px;
+  }
+}
+
+/* ---------- Testi ---------- */
+
+.alloggio__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alloggio__step {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--al-muted);
+}
+
+.alloggio__h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+@media (min-width: 640px) {
+  .alloggio__h1 {
+    font-size: 28px;
+  }
+}
+
+.alloggio__h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.alloggio__lead {
+  font-size: 16px;
+  color: var(--al-muted);
+}
+
+.alloggio__muted {
+  color: var(--al-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.alloggio__small {
+  font-size: 14px;
+}
+
+.alloggio__sub {
+  margin-top: -6px !important;
+}
+
+.alloggio__strong {
+  color: var(--al-text);
+}
+
+.alloggio__link {
+  font: inherit;
+  color: var(--al-text);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.alloggio__strong-link {
+  color: var(--al-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Blocchi ---------- */
+
+.alloggio__titlegroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alloggio__block {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* fieldset: la legend non partecipa al flex, la distanziamo a mano */
+fieldset.alloggio__block > legend {
+  margin-bottom: 14px;
+}
+
+/* ---------- Card selezionabili (radio) ---------- */
+
+.alloggio__choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .alloggio__choices {
+    gap: 12px;
+  }
+  .alloggio__choices--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .alloggio__choices--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.choice {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 16px;
+  border: 1px solid var(--al-border);
+  border-radius: var(--al-radius);
+  background: var(--al-surface);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+@media (min-width: 640px) {
+  .choice {
+    padding: 20px;
+  }
+}
+
+.choice:hover {
+  border-color: #9aa0ab;
+}
+
+.choice:has(.choice__input:checked) {
+  border-color: var(--al-primary);
+  box-shadow: inset 0 0 0 1px var(--al-primary);
+  background: var(--al-surface-sel);
+}
+
+/* radio nativo nascosto ma accessibile */
+.choice__input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.choice__dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid #9aa0ab;
+  background: var(--al-surface);
+}
+
+.choice__input:checked + .choice__dot {
+  border: 6px solid var(--al-accent);
+}
+
+.choice__input:focus-visible + .choice__dot {
+  outline: 3px solid var(--al-accent);
+  outline-offset: 2px;
+}
+
+.choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.choice__title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.choice__hint {
+  font-size: 15px;
+  color: var(--al-muted);
+  line-height: 1.4;
+}
+
+.choice__price {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ---------- Pensione completa ---------- */
+
+.alloggio__meals {
+  border: 1px solid var(--al-border-soft);
+  border-radius: var(--al-radius);
+  background: #fafafb;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+@media (min-width: 640px) {
+  .alloggio__meals {
+    padding: 20px 22px;
+  }
+}
+
+.alloggio__meals-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .alloggio__meals-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.alloggio__meal {
+  background: var(--al-surface);
+  border: 1px solid var(--al-border-soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--al-body);
+}
+
+.alloggio__meal-day {
+  font-weight: 700;
+  color: var(--al-text);
+}
+
+/* ---------- Note ---------- */
+
+.alloggio__note {
+  border-radius: var(--al-radius);
+  padding: 16px 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alloggio__note--grey {
+  background: var(--al-surface-alt);
+  color: var(--al-body);
+}
+
+.alloggio__note--warm {
+  background: var(--al-warm-bg);
+  color: var(--al-warm-text);
+}
+
+.alloggio__note-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--al-warm-title);
+}
+
+.alloggio__steps {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 14px;
+}
+
+@media (min-width: 640px) {
+  .alloggio__steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+.alloggio__steps li {
+  counter-increment: step;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.alloggio__steps li::before {
+  content: counter(step);
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--al-warm-title);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Campi email ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field__label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--al-body);
+}
+
+.field__input {
+  font: inherit;
+  font-size: 16px; /* 16px evita lo zoom automatico su iOS */
+  height: 52px;
+  padding: 0 18px;
+  border: 1px solid var(--al-border-soft);
+  border-radius: 8px;
+  background: var(--al-surface-alt);
+  color: var(--al-text);
+  width: 100%;
+}
+
+.field__input:focus {
+  outline: 2px solid var(--al-accent);
+  outline-offset: 1px;
+  background: var(--al-surface);
+}
+
+.field__input--error {
+  border-color: var(--al-error);
+}
+
+.field__error {
+  font-size: 14px;
+  color: var(--al-error);
+}
+
+/* ---------- Footer e bottoni ---------- */
+
+.alloggio__footer {
+  border-top: 1px solid var(--al-border-soft);
+  padding-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .alloggio__footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .alloggio__footer--end {
+    justify-content: flex-end;
+  }
+}
+
+.btn {
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  height: 52px;
+  padding: 0 32px;
+  border-radius: var(--al-radius-btn);
+  border: none;
+  cursor: pointer;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .btn {
+    width: auto;
+  }
+}
+
+.btn--primary {
+  background: var(--al-primary);
+  color: #fff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #000;
+}
+
+.btn:disabled {
+  background: #c9cbd1;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--al-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Variante invito ---------- */
+
+.alloggio__invite {
+  flex-direction: row;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.alloggio__invite > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.alloggio__avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--al-warm-title);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alloggio__roomcard {
+  border: 1px solid var(--al-border-soft);
+  border-radius: var(--al-radius);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.alloggio__roomcard > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (min-width: 640px) {
+  .alloggio__roomcard {
+    padding: 20px 22px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+}
+
+.alloggio__roomcard-price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@media (min-width: 640px) {
+  .alloggio__roomcard-price {
+    align-items: flex-end;
+    flex: none;
+  }
+}
+
+.alloggio__price {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ---------- Popup genere ---------- */
+
+.gmodal__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(20, 20, 22, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+@media (min-width: 640px) {
+  .gmodal__backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+.gmodal {
+  width: 100%;
+  max-width: 600px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--al-surface);
+  border-radius: 16px 16px 0 0;
+  padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+
+@media (min-width: 640px) {
+  .gmodal {
+    border-radius: 12px;
+    padding: 32px;
+    gap: 22px;
+  }
+}
+
+.gmodal__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gmodal__top > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gmodal__title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.gmodal__desc {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--al-muted);
+}
+
+.gmodal__close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px 0 0;
+  border: none;
+  background: transparent;
+  color: var(--al-muted);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.gmodal__close:hover {
+  background: var(--al-surface-alt);
+}
+
+.gmodal__options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gmodal__option {
+  font: inherit;
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 18px;
+  border: none;
+  border-radius: var(--al-radius-btn);
+  background: var(--al-primary);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.15s;
+}
+
+.gmodal__option:hover,
+.gmodal__option:focus-visible {
+  background: var(--al-hover);
+}
+
+.gmodal__option:focus-visible {
+  outline: 3px solid var(--al-accent);
+  outline-offset: 2px;
+}
+
+.gmodal__option-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.gmodal__option-hint {
+  font-size: 14px;
+  color: #d4d6db;
+}
+
+.gmodal__option:hover .gmodal__option-hint,
+.gmodal__option:focus-visible .gmodal__option-hint {
+  color: #fff;
+}
