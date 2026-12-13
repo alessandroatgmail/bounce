@@ -299,6 +299,22 @@ function eventHasRoles(ev: EventSimple): boolean {
   return ev.event_type.partner_roles.length > 0;
 }
 
+// Whether the accommodation step has anything to show at all — either a
+// room to pick, or an already-locked assignment from a friend (see
+// AlloggioStep/FestivalExtraSteps). Shared between RegistrationPanel's own
+// "continue" button and the main step state machine below, so both agree
+// on whether that step exists for this festival.
+function hasAccommodationStep(festival: EventDetail): boolean {
+  return festival.available_extra_items.some(i => i.accommodation_type !== null) || !!festival.accommodation_assignment;
+}
+
+// Whether the "other extras" step (t-shirt + the ACSI notice) has anything
+// to show — a t-shirt to pick, or a required ACSI membership the student
+// should see before recap even if there's nothing to choose there.
+function hasItemsStep(festival: EventDetail): boolean {
+  return festival.available_extra_items.some(i => i.tshirt_type !== null) || !!festival.required_acsi_extra_item;
+}
+
 // ── Registration panel (controlled) ──────────────────────────────────────────
 
 // Exposed so the parent can also trigger the same validated "continue" from
@@ -507,7 +523,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
           onClick={handleContinue}
           className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
         >
-          {festival.available_extra_items.length > 0
+          {hasAccommodationStep(festival) || hasItemsStep(festival)
             ? t('festival.extras.continue')
             : t('festival.registration.recap')}
         </Button>
@@ -727,13 +743,10 @@ export function FestivalSchedulePage() {
   // Flow: schedule (pick classes) -> extras (only when the festival has
   // available_extra_items) -> recap (review + confirm), submitted from
   // handleRegister below.
-  const [step, setStep] = useState<'schedule' | 'extras' | 'recap'>('schedule');
+  const [step, setStep] = useState<'schedule' | 'accommodation' | 'items' | 'recap'>('schedule');
   const [selectedAccommodationExtraItemId, setSelectedAccommodationExtraItemId] = useState<number | ''>('');
   const [accommodationRoomType, setAccommodationRoomType] = useState<AccommodationRoomType | ''>('');
   const [roommateEmails, setRoommateEmails] = useState<string[]>([]);
-  // Resolved id per roommate slot (see PartnerEmailInput, checkType
-  // "room") — reset alongside roommateEmails everywhere that's cleared.
-  const [roommateIds, setRoommateIds] = useState<(number | null)[]>([]);
   // Explicit "I don't want a room" opt-out — see FestivalExtraSteps.
   const [declineAccommodation, setDeclineAccommodation] = useState(false);
   const [selectedTshirtExtraItemId, setSelectedTshirtExtraItemId] = useState<number | ''>('');
@@ -1105,13 +1118,16 @@ export function FestivalSchedulePage() {
           variant="outline"
           size="sm"
           onClick={() => {
-            // Steps nest inside this one page (schedule -> extras -> recap)
-            // — only leaving the first one actually leaves the page itself;
-            // from either of the other two, this button just steps back
-            // one, same as each step's own "Back" button.
+            // Steps nest inside this one page (schedule -> accommodation ->
+            // items -> recap, skipping whichever of the middle two don't
+            // apply to this festival) — only leaving the first one actually
+            // leaves the page itself; from any of the others, this button
+            // just steps back one, same as each step's own "Back" button.
             if (step === 'recap') {
-              setStep(festival.available_extra_items.length > 0 ? 'extras' : 'schedule');
-            } else if (step === 'extras') {
+              setStep(hasItemsStep(festival) ? 'items' : hasAccommodationStep(festival) ? 'accommodation' : 'schedule');
+            } else if (step === 'items') {
+              setStep(hasAccommodationStep(festival) ? 'accommodation' : 'schedule');
+            } else if (step === 'accommodation') {
               setStep('schedule');
             } else {
               navigate(-1);
@@ -1174,7 +1190,9 @@ export function FestivalSchedulePage() {
             onPartnerEmailChange={setPartnerEmail}
             perEventPartnerEmails={perEventPartnerEmails}
             onPerEventPartnerEmailChange={handlePerEventPartnerEmailChange}
-            onContinue={() => setStep(festival.available_extra_items.length > 0 ? 'extras' : 'recap')}
+            onContinue={() => setStep(
+              hasAccommodationStep(festival) ? 'accommodation' : hasItemsStep(festival) ? 'items' : 'recap',
+            )}
           />
 
           {/* Event selection counter */}
@@ -1257,7 +1275,7 @@ export function FestivalSchedulePage() {
                 onClick={() => registrationPanelRef.current?.continue()}
                 className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
               >
-                {festival.available_extra_items.length > 0
+                {hasAccommodationStep(festival) || hasItemsStep(festival)
                   ? t('festival.extras.continue')
                   : t('festival.registration.recap')}
               </Button>
@@ -1266,7 +1284,7 @@ export function FestivalSchedulePage() {
         </>
       )}
 
-      {(step === 'extras' || step === 'recap') && (
+      {(step === 'accommodation' || step === 'items' || step === 'recap') && (
         <Suspense fallback={<Loader2 className="size-5 animate-spin text-gray-400" />}>
           <FestivalExtraSteps
             step={step}
@@ -1289,27 +1307,17 @@ export function FestivalSchedulePage() {
               setSelectedAccommodationExtraItemId(id);
               setAccommodationRoomType('');
               setRoommateEmails([]);
-              setRoommateIds([]);
             }}
             accommodationRoomType={accommodationRoomType}
             onSelectAccommodationRoomType={roomType => {
               setAccommodationRoomType(roomType);
               setRoommateEmails([]);
-              setRoommateIds([]);
             }}
             roommateEmails={roommateEmails}
             onRoommateEmailChange={(index, value) => {
               setRoommateEmails(prev => {
                 const next = [...prev];
                 next[index] = value;
-                return next;
-              });
-            }}
-            roommateIds={roommateIds}
-            onRoommateIdResolved={(index, id) => {
-              setRoommateIds(prev => {
-                const next = [...prev];
-                next[index] = id;
                 return next;
               });
             }}
@@ -1320,7 +1328,6 @@ export function FestivalSchedulePage() {
                 setSelectedAccommodationExtraItemId('');
                 setAccommodationRoomType('');
                 setRoommateEmails([]);
-                setRoommateIds([]);
               }
             }}
             selectedTshirtExtraItemId={selectedTshirtExtraItemId}
@@ -1330,8 +1337,12 @@ export function FestivalSchedulePage() {
             communicationChecks={extraItemConsentChecks}
             onToggleCommunicationCheck={handleToggleCommunicationCheck}
             onBackToSchedule={() => setStep('schedule')}
+            onContinueToItems={() => setStep(hasItemsStep(festival) ? 'items' : 'recap')}
+            onBackFromItems={() => setStep(hasAccommodationStep(festival) ? 'accommodation' : 'schedule')}
             onContinueToRecap={() => setStep('recap')}
-            onBackFromRecap={() => setStep(festival.available_extra_items.length > 0 ? 'extras' : 'schedule')}
+            onBackFromRecap={() => setStep(
+              hasItemsStep(festival) ? 'items' : hasAccommodationStep(festival) ? 'accommodation' : 'schedule',
+            )}
             onConfirm={handleRegisterClick}
           />
         </Suspense>

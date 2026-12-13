@@ -1,24 +1,47 @@
-import { useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
-import { Checkbox } from './ui/checkbox';
-import { Label } from './ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import {
   AlertDialog, AlertDialogAction, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from './ui/alert-dialog';
 import { ConsentCommunicationItem } from './ConsentCommunicationItem';
-import { PartnerEmailInput } from './PartnerEmailInput';
-import GenderPromptDialog from './GenderPromptDialog';
+import AlloggioStep from './AlloggioStep';
 import { useAuth } from '../contexts/AuthContext';
+import { authFetch } from '../../lib/api';
+import { useState } from 'react';
 import type { AccommodationRoomType, EventDetail, EventSimple } from '../hooks/useEvents';
 import type { Communication } from '../hooks/useCommunications';
 
-// Split out of FestivalSchedulePage and lazy-loaded from there: these two
-// steps (extras, recap) are only needed after the student has already
-// finished picking classes, so there's no reason to ship them in the main
-// bundle up front.
+// AlloggioStep speaks its own small, Italian-only vocabulary for gender and
+// room type (see alloggio-react/README.md) that doesn't match the backend's
+// values — these two maps are the only place that translates between them.
+type BackendGender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
+type AlloggioGender = 'donna' | 'uomo' | 'altro' | 'nd';
+
+const GENDER_TO_ALLOGGIO: Record<BackendGender, AlloggioGender> = {
+  male: 'uomo', female: 'donna', other: 'altro', prefer_not_to_say: 'nd',
+};
+const ALLOGGIO_TO_GENDER: Record<AlloggioGender, BackendGender> = {
+  uomo: 'male', donna: 'female', altro: 'other', nd: 'prefer_not_to_say',
+};
+// AlloggioStep's "single" room type has no backend equivalent — a
+// single-occupancy room is placed without regard to type (see
+// FestivalSchedulePage.handleRegister's effectiveRoomType), so it's left
+// unmapped here on purpose.
+const ROOM_TYPE_TO_BACKEND: Partial<Record<string, AccommodationRoomType>> = {
+  women: 'females', men: 'all males', mixed: 'mixed', friends: 'friends',
+};
+// Mirrors AlloggioStep's own format check (it validates emails the same
+// way) — used here to gate the step's "Continue" button, since the room
+// pick and roommate emails now arrive live via onChange rather than a
+// single confirmed payload.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Split out of FestivalSchedulePage and lazy-loaded from there: these
+// three steps (accommodation, items, recap) are only needed after the
+// student has already finished picking classes, so there's no reason to
+// ship them in the main bundle up front.
 
 function formatDate(dateStr: string, opts: Intl.DateTimeFormatOptions, locale = 'en-GB') {
   const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
@@ -46,8 +69,6 @@ export default function FestivalExtraSteps({
   onSelectAccommodationRoomType,
   roommateEmails,
   onRoommateEmailChange,
-  roommateIds,
-  onRoommateIdResolved,
   declineAccommodation,
   onToggleDeclineAccommodation,
   selectedTshirtExtraItemId,
@@ -58,11 +79,13 @@ export default function FestivalExtraSteps({
   onToggleCommunicationCheck,
   accessToken,
   onBackToSchedule,
+  onContinueToItems,
+  onBackFromItems,
   onContinueToRecap,
   onBackFromRecap,
   onConfirm,
 }: {
-  step: 'extras' | 'recap';
+  step: 'accommodation' | 'items' | 'recap';
   festival: EventDetail;
   selectedEvents: EventSimple[];
   fixedEventIds: Set<number>;
@@ -82,10 +105,6 @@ export default function FestivalExtraSteps({
   onSelectAccommodationRoomType: (roomType: AccommodationRoomType | '') => void;
   roommateEmails: string[];
   onRoommateEmailChange: (index: number, value: string) => void;
-  // Resolved user id per roommate slot (see PartnerEmailInput, checkType
-  // "room") — null while unresolved/unchecked, required before continuing.
-  roommateIds: (number | null)[];
-  onRoommateIdResolved: (index: number, id: number | null) => void;
   // Explicit "I don't want a room" opt-out — clears and locks the select
   // (and, since nothing stays selected, the consents under it) rather than
   // just leaving the dropdown on its blank option, so declining is a
@@ -104,35 +123,25 @@ export default function FestivalExtraSteps({
   onToggleCommunicationCheck: (id: number, checked: boolean) => void;
   accessToken: string | null;
   onBackToSchedule: () => void;
+  onContinueToItems: () => void;
+  onBackFromItems: () => void;
   onContinueToRecap: () => void;
   onBackFromRecap: () => void;
   onConfirm: () => void;
 }) {
   const { user, updateUser } = useAuth();
-  const [showGenderPrompt, setShowGenderPrompt] = useState(false);
   const [dialogErrors, setDialogErrors] = useState<string[]>([]);
-  // Gendered rooms (males-only/females-only) are only offered to a
-  // student who actually holds that gender; anyone else (no gender on
-  // file yet, or "other"/"prefer not to say") only sees mixed/friends —
-  // the unset case is what triggers the gender prompt below instead of
-  // opening this select at all.
-  const allowedRoomTypes: AccommodationRoomType[] = user?.gender === 'male'
-    ? ['all males', 'mixed', 'friends']
-    : user?.gender === 'female'
-      ? ['females', 'mixed', 'friends']
-      : ['mixed', 'friends'];
+  // Only turned on once the student tries to continue with an incomplete
+  // "friends" roommate list — AlloggioStep then starts showing its own
+  // inline per-field errors instead of waiting for a submit click it no
+  // longer has.
+  const [showAlloggioValidation, setShowAlloggioValidation] = useState(false);
 
-  // Computed up here, not just inside the 'extras' branch, so the recap
-  // step can show what was picked without recomputing it differently.
+  // Computed up here, not just inside the 'accommodation'/'items'
+  // branches, so the recap step can show what was picked without
+  // recomputing it differently.
   const accommodationOptions = festival.available_extra_items.filter(i => i.accommodation_type !== null);
   const selectedAccommodation = accommodationOptions.find(i => i.id === selectedAccommodationExtraItemId);
-  // description_en_it is the Italian text (an existing naming quirk on
-  // ExtraItem, not introduced here) — description is the fallback when the
-  // localized text was left blank.
-  const accommodationDescription = selectedAccommodation
-    ? (locale.startsWith('it') ? selectedAccommodation.description_en_it : selectedAccommodation.description_en)
-      || selectedAccommodation.description || ''
-    : '';
   const tshirtOptions = festival.available_extra_items.filter(i => i.tshirt_type !== null);
   const selectedTshirt = tshirtOptions.find(i => i.id === selectedTshirtExtraItemId);
   const tshirtDescription = selectedTshirt
@@ -149,25 +158,17 @@ export default function FestivalExtraSteps({
     friends: t('festival.extras.roomTypeFriends'),
   };
 
-  if (step === 'extras') {
+  if (step === 'accommodation') {
     // A single room has no one to share it with, so the room-type choice
     // (and roommates) only makes sense once occupants_per_room > 1.
     const showRoomType = !!selectedAccommodation && selectedAccommodation.accommodation_type!.occupants_per_room > 1;
-    // One roommate per remaining bed — the student themselves takes one
-    // spot in the room, so only occupants_per_room - 1 names are needed.
-    // None of this applies when accommodationAssignment is set — that's
-    // the locked, read-only "someone else already seated you" display
-    // (see below), with no editable roommate inputs to resolve at all.
-    const roommateSlots = !accommodationAssignment && accommodationRoomType === 'friends' && selectedAccommodation
-      ? Math.max(selectedAccommodation.accommodation_type!.occupants_per_room - 1, 0)
-      : 0;
-    // Every roommate slot needs to actually resolve to a real, bookable
-    // account (PartnerEmailInput, checkType "room" — not just well-formed)
-    // before the student can move on — otherwise the booking API only
-    // finds out (and reports a generic error) once they've already
-    // reached the recap step.
-    const roommateEmailsValid = Array.from({ length: roommateSlots }, (_, i) => roommateIds[i] ?? null)
-      .every(id => id !== null);
+    // roommateEmails arrives live from AlloggioStep (see onChange below) as
+    // the student types, so unlike the other checks here this can actually
+    // be incomplete or malformed when Continue is clicked — the format
+    // check mirrors AlloggioStep's own; the real existence check happens
+    // server-side at submission (AccommodationSelectionSerializer).
+    const roommateEmailsValid = accommodationRoomType !== 'friends'
+      || (roommateEmails.length > 0 && roommateEmails.every(e => EMAIL_RE.test(e.trim())));
     // When there's accommodation to pick from, leaving it blank is no
     // longer a silent "no room" — the student must either tick "I don't
     // want a room" or actually select one before moving on.
@@ -179,10 +180,67 @@ export default function FestivalExtraSteps({
     // API can place it anywhere — without this, "select a room but skip
     // the type" would otherwise sail through to the POST and fail there.
     const roomTypeChoiceMade = !showRoomType || !!accommodationRoomType;
-    // All of them, both sections — the student can't continue until every
-    // consent tied to whatever they've actually picked is checked.
-    const extraItemCommunications = [...accommodationCommunications, ...tshirtCommunications];
-    const extraItemConsentsSatisfied = extraItemCommunications.every(c => communicationChecks[c.id]);
+    // Only the accommodation step's own consents — t-shirt consents are
+    // gated by the 'items' step below instead.
+    const accommodationConsentsSatisfied = accommodationCommunications.every(c => communicationChecks[c.id]);
+
+    // AlloggioStep's own "a friend already booked a room for you" variant
+    // expects a single inviter name plus the room's name/price — the
+    // backend only tracks a roommates list (anyone already seated
+    // alongside the student), so the first one stands in as "the inviter".
+    const alloggioInvitation = accommodationAssignment
+      ? {
+          inviterName: accommodationAssignment.roommates[0]
+            ? `${accommodationAssignment.roommates[0].first_name} ${accommodationAssignment.roommates[0].last_name}`.trim()
+            : (language === 'it' ? 'Un compagno di stanza' : 'A roommate'),
+          room: {
+            name: selectedAccommodation?.name ?? '',
+            price: selectedAccommodation ? Number(selectedAccommodation.value) : 0,
+          },
+        }
+      : null;
+
+    // AlloggioStep persists gender itself by calling this straight from its
+    // popup — same endpoint/behavior as the gender prompt it replaces.
+    const saveGender = (g: AlloggioGender) => {
+      const backendGender = ALLOGGIO_TO_GENDER[g];
+      updateUser({ gender: backendGender });
+      if (accessToken) {
+        authFetch('/api/auth/me/', accessToken, {
+          method: 'PUT',
+          body: JSON.stringify({ gender: backendGender }),
+        }).catch(() => {});
+      }
+    };
+
+    // Only ever called by AlloggioStep's InvitedView now (the "someone
+    // already booked you a room" case) — the book:true/false cases below
+    // instead arrive continuously through onChange, not a final confirm.
+    const handleAlloggioInviteConfirm = (payload: { acceptInvitation: true; gender: AlloggioGender }) => {
+      saveGender(payload.gender);
+    };
+
+    // Called on every choice inside AlloggioStep, not just a final one —
+    // there's no "Conferma" button left inside it (it was confusing next
+    // to this step's own Continue below), so this keeps the lifted state
+    // (and, downstream, the fetched consents and recap view) in sync with
+    // whatever's currently selected in there, live.
+    const handleAlloggioChange = (state: {
+      book: 'yes' | 'no' | null;
+      roomId: number | string | null;
+      roomType: string | null;
+      roommateEmails: string[];
+    }) => {
+      if (state.book === null) return;
+      if (state.book === 'no') {
+        onToggleDeclineAccommodation(true);
+        return;
+      }
+      onToggleDeclineAccommodation(false);
+      onSelectAccommodationExtraItem(state.roomId == null ? '' : Number(state.roomId));
+      onSelectAccommodationRoomType(state.roomType ? (ROOM_TYPE_TO_BACKEND[state.roomType] ?? '') : '');
+      state.roommateEmails.forEach((email, i) => onRoommateEmailChange(i, email));
+    };
 
     // The button is never disabled — every unmet requirement is instead
     // listed in a popup on click, same as the schedule step's own continue
@@ -191,8 +249,104 @@ export default function FestivalExtraSteps({
       const errors: string[] = [];
       if (!accommodationChoiceMade) errors.push(t('festival.extras.accommodationChoiceRequired'));
       if (!roomTypeChoiceMade) errors.push(t('festival.extras.roomTypeChoiceRequired'));
-      if (!roommateEmailsValid) errors.push(t('festival.extras.roommateEmailRequired'));
-      if (!extraItemConsentsSatisfied) {
+      if (!roommateEmailsValid) {
+        errors.push(t('festival.extras.roommateEmailRequired'));
+        setShowAlloggioValidation(true);
+      }
+      if (!accommodationConsentsSatisfied) {
+        errors.push(language === 'it'
+          ? 'Devi accettare tutte le comunicazioni richieste.'
+          : 'You must accept all the required communications.');
+      }
+      if (errors.length > 0) {
+        setDialogErrors(errors);
+        return;
+      }
+      onContinueToItems();
+    };
+
+    return (
+      <>
+      <div className="max-w-2xl mx-auto space-y-4">
+        <AlloggioStep
+          rooms={accommodationOptions.map(item => ({
+            id: item.id,
+            name: item.name,
+            description: [
+              item.accommodation_type!.location.name,
+              (locale.startsWith('it') ? item.description_en_it : item.description_en) || item.description,
+            ].filter(Boolean).join(' · '),
+            capacity: item.accommodation_type!.occupants_per_room,
+            price: Number(item.value),
+          }))}
+          gender={user?.gender ? GENDER_TO_ALLOGGIO[user.gender as BackendGender] : null}
+          onGenderChange={saveGender}
+          invitation={alloggioInvitation}
+          supportPhone="+39 335 141 4892"
+          t={t}
+          showValidation={showAlloggioValidation}
+          onChange={handleAlloggioChange}
+          onConfirm={handleAlloggioInviteConfirm}
+        />
+        {accommodationCommunications.length > 0 && (
+          <div className="max-w-2xl mx-auto space-y-2">
+            {accommodationCommunications.map(c => (
+              <ConsentCommunicationItem
+                key={c.id}
+                communication={c}
+                language={language}
+                checked={!!communicationChecks[c.id]}
+                onCheckedChange={checked => onToggleCommunicationCheck(c.id, checked)}
+              />
+            ))}
+          </div>
+        )}
+        {!accommodationChoiceMade && (
+          <p className="max-w-2xl mx-auto text-xs text-red-600">{t('festival.extras.accommodationChoiceRequired')}</p>
+        )}
+
+        <div className="max-w-2xl mx-auto flex justify-between">
+          <Button variant="outline" onClick={onBackToSchedule}>
+            <ArrowLeft className="size-4 mr-1" /> {t('festival.schedule.back')}
+          </Button>
+          <Button
+            className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
+            onClick={handleContinueClick}
+          >
+            {t('festival.extras.continue')}
+          </Button>
+        </div>
+      </div>
+      <AlertDialog open={dialogErrors.length > 0} onOpenChange={open => !open && setDialogErrors([])}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertCircle className="size-5 text-red-500" />
+              {t('festival.registration.errorDialogTitle')}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <ul className="list-disc pl-5 space-y-1 text-left">
+                {dialogErrors.map((message, idx) => <li key={idx}>{message}</li>)}
+              </ul>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setDialogErrors([])}>
+              OK
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      </>
+    );
+  }
+
+  if (step === 'items') {
+    const itemsConsentsSatisfied = tshirtCommunications.every(c => communicationChecks[c.id]);
+
+    const handleContinueClick = () => {
+      const errors: string[] = [];
+      if (!itemsConsentsSatisfied) {
         errors.push(language === 'it'
           ? 'Devi accettare tutte le comunicazioni richieste.'
           : 'You must accept all the required communications.');
@@ -225,155 +379,6 @@ export default function FestivalExtraSteps({
               </p>
             </CardContent>
           </Card>
-        )}
-
-        {(accommodationOptions.length > 0 || accommodationAssignment) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('festival.extras.accommodationCardTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-        {accommodationAssignment ? (
-          // Someone else already seated this student in a room (the
-          // "friends" case) — locked, not editable: see
-          // FestivalSchedulePage's pre-fill effect and the backend's
-          // accommodation_assignment field for why.
-          <div className="space-y-1.5 rounded-md border bg-gray-50 p-3">
-            <Label>{t('festival.extras.accommodationLocked')}</Label>
-            {selectedAccommodation && (
-              <p className="text-sm font-medium text-[#2b2b2b]">
-                {selectedAccommodation.name} — {selectedAccommodation.accommodation_type!.location.name}
-              </p>
-            )}
-            {accommodationAssignment.roommates.length > 0 && (
-              <p className="text-xs text-gray-500">
-                {accommodationAssignment.roommates.map(r => `${r.first_name} ${r.last_name}`).join(', ')}
-              </p>
-            )}
-          </div>
-        ) : (
-          <>
-            {accommodationOptions.length > 0 && (
-              <div className="space-y-1.5">
-                <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                  <Checkbox
-                    checked={declineAccommodation}
-                    onCheckedChange={value => onToggleDeclineAccommodation(value === true)}
-                  />
-                  {t('festival.extras.noAccommodation')}
-                </label>
-
-                <Label>{t('festival.extras.accommodation')}</Label>
-                <select
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs disabled:opacity-50"
-                  value={selectedAccommodationExtraItemId}
-                  disabled={declineAccommodation}
-                  onChange={e => onSelectAccommodationExtraItem(e.target.value ? Number(e.target.value) : '')}
-                >
-                  <option value="">{t('festival.extras.selectAccommodation')}</option>
-                  {accommodationOptions.map(item => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} — {item.accommodation_type!.location.name} (€{item.value})
-                    </option>
-                  ))}
-                </select>
-                {accommodationDescription && (
-                  <p className="text-sm text-gray-500 whitespace-pre-line">{accommodationDescription}</p>
-                )}
-                {!accommodationChoiceMade && (
-                  <p className="text-xs text-red-600">{t('festival.extras.accommodationChoiceRequired')}</p>
-                )}
-              </div>
-            )}
-
-            {showRoomType && (
-              <div className="space-y-1.5">
-                <Label>{t('festival.extras.roomType')}</Label>
-                <select
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
-                  value={accommodationRoomType}
-                  onMouseDown={e => {
-                    if (!user?.gender) {
-                      e.preventDefault();
-                      setShowGenderPrompt(true);
-                    }
-                  }}
-                  onFocus={() => {
-                    if (!user?.gender) setShowGenderPrompt(true);
-                  }}
-                  onChange={e => onSelectAccommodationRoomType(e.target.value as AccommodationRoomType | '')}
-                >
-                  <option value="">{t('festival.extras.selectRoomType')}</option>
-                  {allowedRoomTypes.includes('females') && (
-                    <option value="females">{t('festival.extras.roomTypeFemale')}</option>
-                  )}
-                  {allowedRoomTypes.includes('all males') && (
-                    <option value="all males">{t('festival.extras.roomTypeMale')}</option>
-                  )}
-                  {allowedRoomTypes.includes('mixed') && (
-                    <option value="mixed">{t('festival.extras.roomTypeMixed')}</option>
-                  )}
-                  {allowedRoomTypes.includes('friends') && (
-                    <option value="friends">{t('festival.extras.roomTypeFriends')}</option>
-                  )}
-                </select>
-                <GenderPromptDialog
-                  open={showGenderPrompt}
-                  accessToken={accessToken}
-                  t={t}
-                  onResolved={gender => {
-                    updateUser({ gender });
-                    setShowGenderPrompt(false);
-                  }}
-                />
-                {!roomTypeChoiceMade && (
-                  <p className="text-xs text-red-600">{t('festival.extras.roomTypeChoiceRequired')}</p>
-                )}
-              </div>
-            )}
-
-            {roommateSlots > 0 && (
-              <div className="space-y-2">
-                {Array.from({ length: roommateSlots }, (_, index) => (
-                  <div key={index} className="space-y-1">
-                    <Label className="text-xs text-gray-500 font-normal">
-                      {t('festival.extras.roommateEmail')} {index + 1}
-                    </Label>
-                    <PartnerEmailInput
-                      value={roommateEmails[index] ?? ''}
-                      onChange={email => onRoommateEmailChange(index, email)}
-                      onResolved={id => onRoommateIdResolved(index, id)}
-                      accessToken={accessToken}
-                      language={language}
-                      eventId={festival.id}
-                      checkType="room"
-                      notFoundMessage={t('festival.extras.roommateNotFound')}
-                    />
-                  </div>
-                ))}
-                {!roommateEmailsValid && (
-                  <p className="text-xs text-red-600">{t('festival.extras.roommateEmailRequired')}</p>
-                )}
-              </div>
-            )}
-          </>
-        )}
-
-        {accommodationCommunications.length > 0 && (
-          <div className="space-y-2">
-            {accommodationCommunications.map(c => (
-              <ConsentCommunicationItem
-                key={c.id}
-                communication={c}
-                language={language}
-                checked={!!communicationChecks[c.id]}
-                onCheckedChange={checked => onToggleCommunicationCheck(c.id, checked)}
-              />
-            ))}
-          </div>
-        )}
-          </CardContent>
-        </Card>
         )}
 
         {tshirtOptions.length > 0 && (
@@ -416,7 +421,7 @@ export default function FestivalExtraSteps({
         )}
 
         <div className="flex justify-between">
-          <Button variant="outline" onClick={onBackToSchedule}>
+          <Button variant="outline" onClick={onBackFromItems}>
             <ArrowLeft className="size-4 mr-1" /> {t('festival.schedule.back')}
           </Button>
           <Button
