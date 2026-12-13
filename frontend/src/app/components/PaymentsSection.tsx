@@ -270,7 +270,7 @@ function ReadyCard({
               <span className="font-semibold">€{c.discounted_amount}</span>
             </>
           ) : (
-            <span className="font-semibold">€{c.amount}</span>
+            <span className="font-semibold">€{c.discounted_amount}</span>
           )}
           {isPartial && (
             <p className="text-xs text-gray-500 mt-0.5">
@@ -378,6 +378,7 @@ export function PaymentsSection() {
     const c = contribMap.get(id) ?? linkedMap.get(id);
     return sum + (c ? parseFloat(c.remaining_amount) : 0);
   }, 0);
+
 
   const goToCheckout = () => {
     const items: CheckoutItem[] = [...selected].map(id => {

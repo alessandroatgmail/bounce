@@ -20,9 +20,42 @@ export interface EventMembership {
   events_only: boolean;
 }
 
+// Mirrors backend AccomodationRoomType choices exactly (values, including
+// the odd "all males"/"females" spelling, are what the API expects).
+export type AccommodationRoomType = 'friends' | 'all males' | 'females' | 'mixed';
+
+export interface EventExtraItem {
+  id: number;
+  name: string;
+  name_it: string;
+  name_en: string;
+  value: string;
+  description: string | null;
+  description_en: string | null;
+  description_en_it: string | null;
+  // Present only for an accommodation-type extra item (see
+  // AccommodationType on the backend) — null for a plain one (e.g. ACSI).
+  accommodation_type: {
+    id: number;
+    location: { id: number; name: string; address: string; city: { id: number; name: string } };
+    occupants_per_room: number;
+    available_rooms: number;
+  } | null;
+  // Present only for a t-shirt extra item (see TShirtType on the backend)
+  // — null for a plain one (e.g. ACSI) or an accommodation.
+  tshirt_type: {
+    id: number;
+    size: string;
+    gender: 'M' | 'F' | 'unisex';
+    color: string;
+  } | null;
+}
+
 export interface EventItem {
   id: number;
   name: string;
+  name_it: string;
+  name_en: string;
   status: string;
   event_type: { id: number; name: string; frequency: string; partners: number; partner_roles: { id: number; name: string }[] };
   type: string;
@@ -37,11 +70,14 @@ export interface EventItem {
   styles: { id: number; name: string }[];
   events: number[];
   info: string | null;
+  info_it: string | null;
+  info_en: string | null;
   color: string | null;
   image: string | null;
   effective_image: string | null;
   accepted_roles: { id: number; name: string }[];
   memberships: EventMembership[];
+  available_extra_items: EventExtraItem[];
   warning_threshold: number;
   extras: number;
   payment_days: number;
@@ -52,6 +88,20 @@ export interface EventItem {
   already_booked: boolean;
   booked_by: string | null;
   available_spot: number;
+  // Set when someone else already listed the current user as a "friends"
+  // roommate (see FreeFestivalContributionSerializer.create()) before
+  // they registered themselves — the frontend pre-fills and locks the
+  // accommodation choice to match instead of asking again.
+  accommodation_assignment: {
+    extra_item_id: number;
+    type: AccommodationRoomType;
+    roommates: { email: string; first_name: string; last_name: string }[];
+  } | null;
+  // Set when the viewer has no ACSI card, or theirs expires before this
+  // event — billed automatically on registration (see
+  // FreeFestivalContributionSerializer.create()), so the frontend shows
+  // it as a fixed line item rather than letting the student pick it.
+  required_acsi_extra_item: EventExtraItem | null;
 }
 
 // Lightweight shape of a child event (a festival session, or one occurrence
@@ -62,6 +112,8 @@ export interface EventItem {
 export interface EventSimple {
   id: number;
   name: string;
+  name_it: string;
+  name_en: string;
   start_date: string;
   end_date: string;
   color: string | null;
@@ -70,6 +122,13 @@ export interface EventSimple {
   room: { id: number; name: string; location: { id: number; name: string; city: { id: number; name: string } } };
   styles: { id: number; name: string }[];
   artists: { id: number; full_name: string }[];
+  // True if the current user already has a Booking for this specific
+  // child event, regardless of whether a Contribution backs it — e.g. a
+  // free-festival partner pairing never gets one of its own.
+  already_booked: boolean;
+  info: string | null;
+  info_it: string | null;
+  info_en: string | null;
 }
 
 // Shape returned by GET /api/events/events/<id>/detail/ — same as EventItem,
@@ -82,6 +141,8 @@ export interface EventDetail extends Omit<EventItem, 'events'> {
 
 export interface EventPayload {
   name: string;
+  name_it?: string;
+  name_en?: string;
   status: string;
   event_type_id: number;
   type: string;
@@ -95,12 +156,15 @@ export interface EventPayload {
   genre_ids?: number[];
   style_ids?: number[];
   info?: string | null;
+  info_it?: string | null;
+  info_en?: string | null;
   color?: string | null;
   payment_days?: number;
   warning_threshold?: number;
   extras?: number;
   accepted_role_ids?: number[];
   membership_ids?: number[];
+  available_extra_item_ids?: number[];
   multi_events?: boolean;
   free?: boolean;
   block_payment?: boolean;

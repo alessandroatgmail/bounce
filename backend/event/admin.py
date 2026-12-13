@@ -72,9 +72,9 @@ class EventAdmin(admin.ModelAdmin):
     ordering = ("-start_date",)
     filter_horizontal = ("events", "styles", "genres", "artists", "accepted_roles")
     fieldsets = (
-        (None, {"fields": ("name", "status", "event_type", "type", "level", "color", "image", "multi_events", "free")}),
+        (None, {"fields": ("name", "name_it", "name_en", "status", "event_type", "type", "level", "color", "image", "multi_events", "free")}),
         ("Schedule", {"fields": ("start_date", "end_date", "duration")}),
         ("Venue", {"fields": ("room", "capacity")}),
-        ("Details", {"fields": ("styles", "genres", "artists", "events", "info", "extras")}),
+        ("Details", {"fields": ("styles", "genres", "artists", "events", "info", "info_it", "info_en", "extras")}),
         ("Registration", {"fields": ("payment_days", "warning_threshold", "accepted_roles", "block_payment")}),
     )

@@ -435,6 +435,8 @@ function WeeklyEventDialog({
   const slotDayIndex = slot?.dayIndex ?? getDayIndex(editEvent!.start_date);
 
   const [name, setName] = useState(editEvent?.name ?? '');
+  const [nameIt, setNameIt] = useState(editEvent?.name_it ?? '');
+  const [nameEn, setNameEn] = useState(editEvent?.name_en ?? '');
   const [eventTypeId, setEventTypeId] = useState(editEvent?.event_type.id.toString() ?? '');
   const [roomId, setRoomId] = useState(editEvent?.room.id.toString() ?? '');
   const [status, setStatus] = useState(editEvent?.status ?? 'draft');
@@ -502,6 +504,8 @@ function WeeklyEventDialog({
     try {
       const payload: EventPayload = {
         name,
+        name_it: nameIt,
+        name_en: nameEn,
         status,
         event_type_id: Number(eventTypeId),
         type: 'members',
@@ -558,6 +562,14 @@ function WeeklyEventDialog({
           <div className="space-y-1.5">
             <Label>Name *</Label>
             <Input value={name} onChange={e => setName(e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Name (IT)</Label>
+            <Input value={nameIt} onChange={e => setNameIt(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Name (EN)</Label>
+            <Input value={nameEn} onChange={e => setNameEn(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label>Event Type *</Label>

@@ -810,6 +810,89 @@ class TestContributionExtraItemsCRUD:
         assert list(c.extra_items.values_list("pk", flat=True)) == [extra.pk]
 
 
+class TestContributionTShirtCollection:
+    """Adding a t-shirt extra item to a contribution creates a tracking
+    TShirtCollection row (contribution, tshirt, collect, date_collect)."""
+
+    def make_tshirt_extra_item(self, name="Festival Tee"):
+        from booking.models import ExtraItem, TShirtType
+        extra = ExtraItem.objects.create(name=name, name_it=name, name_en=name, value="15.00")
+        tshirt_type = TShirtType.objects.create(extra_item=extra, size="M", gender="unisex", color="Black")
+        return extra, tshirt_type
+
+    def test_create_with_tshirt_extra_item_creates_collection_record(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        res = admin_client.post(
+            LIST_URL,
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_201_CREATED
+        c = Contribution.objects.get(pk=res.data["id"])
+        collection = TShirtCollection.objects.get(contribution=c, tshirt=tshirt_type)
+        assert collection.collect is False
+        assert collection.date_collect is None
+
+    def test_create_with_non_tshirt_extra_item_does_not_create_collection(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection, ExtraItem
+        extra = ExtraItem.objects.create(
+            name="ACSI Membership", name_it="ACSI Membership", name_en="ACSI Membership", value="5.00",
+        )
+        res = admin_client.post(
+            LIST_URL,
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_201_CREATED
+        assert TShirtCollection.objects.count() == 0
+
+    def test_update_adds_tshirt_extra_item_creates_collection_record(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        c = Contribution.objects.create(amount="100.00", user=subject_user)
+        res = admin_client.put(
+            detail_url(c.pk),
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_200_OK
+        assert TShirtCollection.objects.filter(contribution=c, tshirt=tshirt_type).exists()
+
+    def test_update_keeps_existing_collection_record_without_duplicating(self, admin_client, subject_user, db):
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        c = Contribution.objects.create(amount="100.00", user=subject_user)
+        c.extra_items.add(extra)
+        existing = TShirtCollection.objects.create(contribution=c, tshirt=tshirt_type, collect=True)
+        res = admin_client.put(
+            detail_url(c.pk),
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[extra.pk]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_200_OK
+        assert TShirtCollection.objects.filter(contribution=c, tshirt=tshirt_type).count() == 1
+        existing.refresh_from_db()
+        assert existing.collect is True
+
+    def test_update_removing_tshirt_extra_item_keeps_collection_record(self, admin_client, subject_user, db):
+        """Removing the extra item from the contribution doesn't delete the
+        collection record — it's an admin pickup-tracking record, not tied
+        to the contribution's current extra_items state."""
+        from booking.models import TShirtCollection
+        extra, tshirt_type = self.make_tshirt_extra_item()
+        c = Contribution.objects.create(amount="100.00", user=subject_user)
+        c.extra_items.add(extra)
+        TShirtCollection.objects.create(contribution=c, tshirt=tshirt_type)
+        res = admin_client.put(
+            detail_url(c.pk),
+            make_contribution_payload(subject_user, amount="100.00", extra_item_ids=[]),
+            format="json",
+        )
+        assert res.status_code == http_status.HTTP_200_OK
+        assert TShirtCollection.objects.filter(contribution=c, tshirt=tshirt_type).exists()
+
+
 # ── end_date auto-computation (admin) ─────────────────────────────────────────
 
 class TestContributionEndDate:
@@ -957,3 +1040,64 @@ class TestContributionPartner:
         res = admin_client.get(LIST_URL)
         assert res.data[0]["partner"]["id"] == partner_user.pk
         assert res.data[0]["partner_email"] == "partner@bounce.com"
+
+
+# ── accepted_date (set on transition into ACCEPTED) ───────────────────────────
+#
+# A contribution can sit on a waiting list or in manual approval for a long
+# time before being accepted; the payment deadline must start counting from
+# acceptance, not from creation. accepted_date records that moment, set
+# generically in Contribution.save() for any transition into ACCEPTED —
+# regardless of the status it came from (see cancel_expired_contributions in
+# tasks.py, which keys off this field).
+
+class TestAcceptedDate:
+
+    def test_received_to_accepted_sets_accepted_date(self, subject_user, db):
+        c = Contribution.objects.create(amount=10, user=subject_user)
+        assert c.accepted_date is None
+        c.status = ContributionStatus.ACCEPTED
+        c.save()
+        c.refresh_from_db()
+        assert c.accepted_date is not None
+
+    def test_waiting_to_accepted_sets_accepted_date(self, subject_user, db):
+        c = Contribution.objects.create(amount=10, user=subject_user, status=ContributionStatus.WAITING)
+        c.status = ContributionStatus.ACCEPTED
+        c.save()
+        c.refresh_from_db()
+        assert c.accepted_date is not None
+
+    def test_approving_to_accepted_sets_accepted_date(self, subject_user, db):
+        c = Contribution.objects.create(amount=10, user=subject_user, status=ContributionStatus.APPROVING)
+        c.status = ContributionStatus.ACCEPTED
+        c.save()
+        c.refresh_from_db()
+        assert c.accepted_date is not None
+
+    def test_saving_again_does_not_change_accepted_date(self, subject_user, db):
+        c = Contribution.objects.create(amount=10, user=subject_user)
+        c.status = ContributionStatus.ACCEPTED
+        c.save()
+        c.refresh_from_db()
+        first = c.accepted_date
+        c.save()
+        c.refresh_from_db()
+        assert c.accepted_date == first
+
+    def test_non_accepted_transition_leaves_accepted_date_none(self, subject_user, db):
+        c = Contribution.objects.create(amount=10, user=subject_user)
+        c.status = ContributionStatus.CANCELLED
+        c.save()
+        c.refresh_from_db()
+        assert c.accepted_date is None
+
+    def test_accepted_date_persists_through_update_fields_restricted_save(self, subject_user, db):
+        """Waiting-list promotion and the cancel task save with
+        update_fields=['status']; accepted_date must still be written even
+        though it isn't named in that list."""
+        c = Contribution.objects.create(amount=10, user=subject_user, status=ContributionStatus.WAITING)
+        c.status = ContributionStatus.ACCEPTED
+        c.save(update_fields=['status'])
+        c.refresh_from_db()
+        assert c.accepted_date is not None

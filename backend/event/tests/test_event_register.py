@@ -9,10 +9,14 @@ partners, couple flags, consolidation — are covered in
 booking/tests/test_consolidate_register.py; here we only check the
 endpoint itself: permissions and the response shape.
 """
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import status as http_status
 
-from booking.models import Booking, Contribution, ContributionStatus
+from booking.models import Booking, BookingStatus, Contribution, ContributionStatus
 from event.models import Event, PartnerRole, Status
 from users.models import User
 from utils.mock_event import make_event_payload
@@ -108,6 +112,19 @@ class TestEventRegisterShape:
         assert cell["first_name"] == "Anna"
         assert cell["attended"] is False
 
+    def test_booked_member_cell_contains_registration_date(self, staff_client, world_data):
+        event, (leader_role, _) = make_event_with_roles()
+        anna = make_user("anna@bounce.com")
+        registered_at = timezone.now().replace(microsecond=0) - timedelta(days=3)
+        contribution = Contribution.objects.create(
+            user=anna, status=ContributionStatus.ACCEPTED, amount=0, date=registered_at,
+        )
+        Booking.objects.create(user=anna, event=event, role=leader_role, contribution=contribution)
+
+        data = staff_client.get(register_url(event.pk)).json()
+        cell = data["rows"][0]["members"]["Leader"]
+        assert parse_datetime(cell["registered_at"]) == registered_at
+
     def test_child_event_is_not_parent(self, staff_client, world_data):
         parent, _ = make_event_with_roles()
         child, _ = make_event_with_roles()
@@ -149,8 +166,9 @@ class TestEventRegisterShape:
         booking/tests/test_bounce_blues_festival.py."""
         event, _ = make_event_with_roles(())
         anna = make_user("anna@bounce.com")
+        registered_at = timezone.now().replace(microsecond=0) - timedelta(days=1)
         contribution = Contribution.objects.create(
-            user=anna, status=ContributionStatus.ACCEPTED, amount=0,
+            user=anna, status=ContributionStatus.ACCEPTED, amount=0, date=registered_at,
         )
         Booking.objects.create(user=anna, event=event, contribution=contribution)
 
@@ -160,6 +178,7 @@ class TestEventRegisterShape:
         cell = data["rows"][0]["members"]["Member"]
         assert cell["email"] == anna.email
         assert cell["status"] == ContributionStatus.ACCEPTED
+        assert parse_datetime(cell["registered_at"]) == registered_at
 
     def test_roleless_event_without_contributions_has_empty_register(self, staff_client, world_data):
         event, _ = make_event_with_roles(())
@@ -168,3 +187,56 @@ class TestEventRegisterShape:
 
         assert data["roles"] == []
         assert data["rows"] == []
+
+    def test_free_festival_child_role_cell_status_comes_from_booking(self, staff_client, world_data):
+        """A free festival's one Contribution spans every class the
+        student chose, so Contribution.status goes 'waiting' as soon as
+        ANY of them is full — even classes that still have room. Each
+        child class has its own Booking.status for exactly this reason
+        (see the Booking.status field comment), so the register must
+        show that per-class status instead for a free festival's
+        children, not the festival-wide Contribution.status."""
+        festival, _ = make_event_with_roles()
+        festival.multi_events = True
+        festival.free = True
+        festival.save()
+        child, (leader_role, _) = make_event_with_roles()
+        festival.events.set([child])
+
+        anna = make_user("anna@bounce.com")
+        contribution = Contribution.objects.create(
+            user=anna, status=ContributionStatus.WAITING, amount=0,
+        )
+        Booking.objects.create(
+            user=anna, event=child, role=leader_role, contribution=contribution,
+            status=BookingStatus.ACCEPTED,
+        )
+
+        data = staff_client.get(register_url(child.pk)).json()
+        cell = data["rows"][0]["members"]["Leader"]
+        assert cell["status"] == BookingStatus.ACCEPTED
+
+    def test_non_free_festival_child_role_cell_status_still_comes_from_contribution(self, staff_client, world_data):
+        """Only the free-festival booking path keeps Booking.status
+        meaningfully in sync (see the Booking.status field comment) —
+        every other path leaves it at the model default, so a non-free
+        festival's children must keep showing Contribution.status."""
+        festival, _ = make_event_with_roles()
+        festival.multi_events = True
+        festival.free = False
+        festival.save()
+        child, (leader_role, _) = make_event_with_roles()
+        festival.events.set([child])
+
+        anna = make_user("anna@bounce.com")
+        contribution = Contribution.objects.create(
+            user=anna, status=ContributionStatus.WAITING, amount=0,
+        )
+        Booking.objects.create(
+            user=anna, event=child, role=leader_role, contribution=contribution,
+            status=BookingStatus.ACCEPTED,
+        )
+
+        data = staff_client.get(register_url(child.pk)).json()
+        cell = data["rows"][0]["members"]["Leader"]
+        assert cell["status"] == ContributionStatus.WAITING

@@ -178,6 +178,15 @@ class CheckInView(APIView):
 
         student_fields = {"first_name": student.first_name, "last_name": student.last_name}
 
+        def serialize_extra_item(item):
+            data = {"id": item.id, "name": item.name, "value": str(item.value)}
+            tshirt_type = getattr(item, "tshirt_type", None)
+            if tshirt_type is not None:
+                data["size"] = tshirt_type.size
+                data["gender"] = tshirt_type.gender
+                data["color"] = tshirt_type.color
+            return data
+
         try:
             event = Event.objects.get(pk=event_id)
         except Event.DoesNotExist:
@@ -200,6 +209,7 @@ class CheckInView(APIView):
         membership_name = contribution.membership.name if contribution and contribution.membership else None
         if contribution is None:
             errors.append("Booking has no linked contribution.")
+            extra_items = []
         else:
             if contribution.status != ContributionStatus.PAYED:
                 errors.append(f"Contribution status is '{contribution.status}', expected 'payed'.")
@@ -207,6 +217,10 @@ class CheckInView(APIView):
                 errors.append("Contribution has no end_date.")
             elif contribution.end_date < event.start_date:
                 errors.append("Contribution end_date is before the event's start_date.")
+            extra_items = [
+                serialize_extra_item(item)
+                for item in contribution.extra_items.select_related("tshirt_type").all()
+            ]
 
         booking.attended = True
         booking.save(update_fields=["attended"])
@@ -220,12 +234,18 @@ class CheckInView(APIView):
                     "detail": "Checked in with warnings.",
                     "errors": errors,
                     "membership_name": membership_name,
+                    "extra_items": extra_items,
                     **student_fields,
                 },
                 status=status.HTTP_200_OK,
             )
 
         return Response(
-            {"detail": "Checked in.", "membership_name": membership_name, **student_fields},
+            {
+                "detail": "Checked in.",
+                "membership_name": membership_name,
+                "extra_items": extra_items,
+                **student_fields,
+            },
             status=status.HTTP_200_OK,
         )

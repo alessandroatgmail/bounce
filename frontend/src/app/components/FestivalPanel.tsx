@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, Loader2, ChevronRight, ChevronLeft } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { Plus, Pencil, Trash2, Loader2, ChevronRight, ChevronLeft, Settings } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { type EventItem, type EventPayload } from '../hooks/useEvents';
@@ -10,6 +11,7 @@ import { useLevels } from '../hooks/useLevels';
 import { useArtists } from '../hooks/useArtists';
 import { useGenres } from '../hooks/useGenres';
 import { useStyles } from '../hooks/useStyles';
+import { useExtraItems } from '../hooks/useExtraItems';
 import { MultiSearchSelect } from './MultiSearchSelect';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -27,6 +29,8 @@ import { FestivalGrid } from './FestivalGrid';
 
 interface FestivalInfoData {
   name: string;
+  name_it: string;
+  name_en: string;
   status: string;
   accessType: string;
   levelId: string;
@@ -38,10 +42,13 @@ interface FestivalInfoData {
   duration: string;
   capacity: string;
   info: string;
+  info_it: string;
+  info_en: string;
   blockPayment: boolean;
   selectedArtists: { id: number; name: string }[];
   selectedGenres: { id: number; name: string }[];
   selectedStyles: { id: number; name: string }[];
+  selectedExtraItems: { id: number; name: string }[];
 }
 
 interface DayConfig {
@@ -50,10 +57,10 @@ interface DayConfig {
 }
 
 const EMPTY_INFO: FestivalInfoData = {
-  name: '', status: 'draft', accessType: 'members', levelId: '', roomId: '',
+  name: '', name_it: '', name_en: '', status: 'draft', accessType: 'members', levelId: '', roomId: '',
   startDate: '', startTime: '', endDate: '', endTime: '',
-  duration: '', capacity: '', info: '', blockPayment: false,
-  selectedArtists: [], selectedGenres: [], selectedStyles: [],
+  duration: '', capacity: '', info: '', info_it: '', info_en: '', blockPayment: false,
+  selectedArtists: [], selectedGenres: [], selectedStyles: [], selectedExtraItems: [],
 };
 
 // ── Step indicator ────────────────────────────────────────────────────────────
@@ -96,6 +103,7 @@ function FestivalInfoStep({
   const { artists, loading: loadingArtists } = useArtists(accessToken);
   const { genres, loading: loadingGenres } = useGenres(accessToken);
   const { styles, loading: loadingStyles } = useStyles(accessToken);
+  const { extraItems, loading: loadingExtraItems } = useExtraItems(accessToken);
 
   const festivalType = eventTypes.find(et => et.name === 'Festival');
   const set = <K extends keyof FestivalInfoData>(k: K, v: FestivalInfoData[K]) =>
@@ -124,6 +132,16 @@ function FestivalInfoStep({
         <div className="col-span-2 space-y-2">
           <Label htmlFor="f-name">Festival Name *</Label>
           <Input id="f-name" value={data.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Swing Summer Fest 2026" required />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="f-name-it">Festival Name (IT)</Label>
+          <Input id="f-name-it" value={data.name_it} onChange={e => set('name_it', e.target.value)} />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="f-name-en">Festival Name (EN)</Label>
+          <Input id="f-name-en" value={data.name_en} onChange={e => set('name_en', e.target.value)} />
         </div>
 
         <div className="space-y-2">
@@ -210,10 +228,23 @@ function FestivalInfoStep({
         <div className="col-span-2">
           <MultiSearchSelect label="Styles" items={styles} selected={data.selectedStyles} loading={loadingStyles} placeholder="Search style…" onChange={v => set('selectedStyles', v)} />
         </div>
+        <div className="col-span-2">
+          <MultiSearchSelect label="Available Extra Items" items={extraItems} selected={data.selectedExtraItems} loading={loadingExtraItems} placeholder="Search extra item…" onChange={v => set('selectedExtraItems', v)} />
+        </div>
 
         <div className="col-span-2 space-y-2">
           <Label htmlFor="f-info">Info</Label>
           <Textarea id="f-info" value={data.info} onChange={e => set('info', e.target.value)} placeholder="Additional information about this festival…" rows={3} />
+        </div>
+
+        <div className="col-span-2 space-y-2">
+          <Label htmlFor="f-info-it">Info (IT)</Label>
+          <Textarea id="f-info-it" value={data.info_it} onChange={e => set('info_it', e.target.value)} placeholder="Additional information about this festival…" rows={3} />
+        </div>
+
+        <div className="col-span-2 space-y-2">
+          <Label htmlFor="f-info-en">Info (EN)</Label>
+          <Textarea id="f-info-en" value={data.info_en} onChange={e => set('info_en', e.target.value)} placeholder="Additional information about this festival…" rows={3} />
         </div>
 
         <div className="col-span-2 flex items-center gap-3">
@@ -414,6 +445,8 @@ function FestivalWizard({ onComplete, onCancel, onRefetch }: { onComplete: (fest
       // 1. Create the event
       const eventPayload: EventPayload = {
         name: infoData.name,
+        name_it: infoData.name_it,
+        name_en: infoData.name_en,
         status: infoData.status,
         event_type_id: festivalType.id,
         type: infoData.accessType,
@@ -426,7 +459,10 @@ function FestivalWizard({ onComplete, onCancel, onRefetch }: { onComplete: (fest
         artist_ids: infoData.selectedArtists.map(a => a.id),
         genre_ids: infoData.selectedGenres.map(g => g.id),
         style_ids: infoData.selectedStyles.map(s => s.id),
+        available_extra_item_ids: infoData.selectedExtraItems.map(i => i.id),
         info: infoData.info || null,
+        info_it: infoData.info_it || null,
+        info_en: infoData.info_en || null,
         multi_events: true,
         block_payment: infoData.blockPayment,
       };
@@ -499,6 +535,7 @@ function FestivalWizard({ onComplete, onCancel, onRefetch }: { onComplete: (fest
 export function FestivalPanel() {
   const { accessToken } = useAuth();
   const { language } = useLanguage();
+  const navigate = useNavigate();
   const { events: festivals, loading, refetch, remove } = useEventsPaginated(accessToken, { multi_events: true });
 
   const [addOpen, setAddOpen] = useState(false);
@@ -589,6 +626,14 @@ export function FestivalPanel() {
                   <TableCell className="max-w-[180px] truncate text-sm text-gray-500">{f.info || '—'}</TableCell>
                   <TableCell>
                     <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title={language === 'it' ? 'Gestisci' : 'Manage'}
+                        onClick={e => { e.stopPropagation(); navigate(`/admin/festivals/${f.id}/manage`); }}
+                      >
+                        <Settings className="size-4" />
+                      </Button>
                       <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" disabled={deletingId === f.id} onClick={e => { e.stopPropagation(); handleDelete(f.id); }}>
                         {deletingId === f.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
                       </Button>

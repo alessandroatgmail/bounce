@@ -12,10 +12,12 @@ import { ResetPassword } from './pages/ResetPassword';
 import { Layout } from './components/Layout';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { PaymentSuccess } from './pages/PaymentSuccess';
-import { FestivalSchedulePage } from './pages/FestivalSchedulePage';
 import { EventRegisterPage } from './pages/EventRegisterPage';
+import { FestivalManagePage } from './pages/FestivalManagePage';
+import { ContributionDetailPage } from './pages/ContributionDetailPage';
 import { EventDescriptionEditorPage } from './pages/EventDescriptionEditorPage';
 import { EventDetailPage } from './pages/EventDetailPage';
+import { TermsAndConditions } from './pages/TermsAndConditions';
 
 export const router = createBrowserRouter([
   {
@@ -51,12 +53,16 @@ export const router = createBrowserRouter([
         Component: ForgotPassword,
       },
       {
+        path: 'terms-and-conditions',
+        Component: TermsAndConditions,
+      },
+      {
         path: 'reset-password/:uid/:token',
         Component: ResetPassword,
       },
       {
         path: 'festival/:id',
-        Component: FestivalSchedulePage,
+        lazy: () => import('./pages/FestivalSchedulePage').then(m => ({ Component: m.FestivalSchedulePage })),
       },
       {
         path: 'checkout',
@@ -73,6 +79,14 @@ export const router = createBrowserRouter([
       {
         path: 'admin/events/:eventId/register',
         Component: EventRegisterPage,
+      },
+      {
+        path: 'admin/festivals/:eventId/manage',
+        Component: FestivalManagePage,
+      },
+      {
+        path: 'admin/festivals/:eventId/contributions/:contributionId',
+        Component: ContributionDetailPage,
       },
       {
         path: 'admin/events/:eventId/description',

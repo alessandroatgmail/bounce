@@ -6,6 +6,8 @@ import { buildEventParams, type EventFilters } from './useEventsPaginated';
 export interface AdminEventItem {
   id: number;
   name: string;
+  name_it: string;
+  name_en: string;
   status: string;
   event_type_name: string;
   start_date: string;

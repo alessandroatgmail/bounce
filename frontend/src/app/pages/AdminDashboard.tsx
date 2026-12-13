@@ -18,7 +18,7 @@ import { Badge } from '../components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
-import { Calendar, Users, DollarSign, Plus, Pencil, Trash2, Repeat, PartyPopper, Eye, Crown, ArrowLeftRight, Menu, ChevronDown, ChevronLeft, ChevronRight, Bell, Upload, X, Mail, ClipboardList, PanelTop, Receipt, IdCard } from 'lucide-react';
+import { Calendar, Users, DollarSign, Plus, Pencil, Trash2, Repeat, PartyPopper, Eye, Crown, ArrowLeftRight, Menu, ChevronDown, ChevronLeft, ChevronRight, Bell, Upload, X, Mail, ClipboardList, PanelTop, Receipt, IdCard, Wallet } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
 import { mockStudents, mockRegularClasses, mockMemberships, mockUserMemberships, RegularClass, Membership, UserMembership } from '../data/mockData';
 import { useState, useRef, useMemo, useEffect } from 'react';
@@ -36,7 +36,12 @@ import { usePartnerRoles } from '../hooks/usePartnerRoles';
 import { ArtistPanel } from '../components/ArtistPanel';
 import { MembershipPanel } from '../components/MembershipPanel';
 import { MembershipManagementPanel } from '../components/MembershipManagementPanel';
+import { ContributionsManagementPanel } from '../components/ContributionsManagementPanel';
 import { AcsiExtraItemPanel } from '../components/AcsiExtraItemPanel';
+import { AccommodationTypePanel } from '../components/AccommodationTypePanel';
+import { TShirtTypePanel } from '../components/TShirtTypePanel';
+import { TShirtCollectionPanel } from '../components/TShirtCollectionPanel';
+import { CommunicationPanel } from '../components/CommunicationPanel';
 import { DiscountPanel } from '../components/DiscountPanel';
 import { EmailTemplatesPanel } from '../components/EmailTemplatesPanel';
 import { EmailsPanel } from '../components/EmailsPanel';
@@ -50,6 +55,7 @@ import { type EventItem, type EventPayload } from '../hooks/useEvents';
 import { authFetch, authFetchFile } from '../../lib/api';
 import { useAdminEventsPaginated } from '../hooks/useAdminEventsPaginated';
 import { useMemberships } from '../hooks/useMemberships';
+import { useExtraItems } from '../hooks/useExtraItems';
 import { MultiSearchSelect } from '../components/MultiSearchSelect';
 
 export function AdminDashboard() {
@@ -77,6 +83,7 @@ export function AdminDashboard() {
   const { partnerRoles, loading: partnerRolesLoading, error: partnerRolesError, create: createPartnerRole, update: updatePartnerRole, remove: removePartnerRole } = usePartnerRoles(accessToken);
 
   const eventModels = [
+    { key: 'communication', label: language === 'it' ? 'Comunicazioni'   : 'Communications' },
     { key: 'event',        label: language === 'it' ? 'Eventi'           : 'Events'       },
     { key: 'event-type',   label: language === 'it' ? 'Tipi di Evento'   : 'Event Types'  },
     { key: 'location',     label: language === 'it' ? 'Sedi'             : 'Locations'    },
@@ -95,7 +102,9 @@ export function AdminDashboard() {
   ];
 
   const extraItemModels = [
-    { key: 'acsi', label: 'ACSI' },
+    { key: 'acsi',               label: 'ACSI' },
+    { key: 'accommodation-type', label: language === 'it' ? 'Tipi di Alloggio' : 'Accommodation Types' },
+    { key: 'tshirt-type',        label: language === 'it' ? 'Taglie T-shirt' : 'T-Shirt Types' },
   ];
 
   const tabs = [
@@ -108,6 +117,7 @@ export function AdminDashboard() {
     { value: 'notifications',   label: language === 'it' ? 'Notifiche' : 'Notifications',         icon: <Bell className="size-4" /> },
     { value: 'emails',          label: language === 'it' ? 'Email' : 'Emails',                     icon: <Mail className="size-4" /> },
     { value: 'payments',        label: language === 'it' ? 'Pagamenti' : 'Payments',                icon: <Receipt className="size-4" /> },
+    { value: 'contributions',   label: language === 'it' ? 'Contributi' : 'Contributions',           icon: <Wallet className="size-4" /> },
   ];
 
   const activeTabLabel = activeTab === 'events' && selectedEventModel
@@ -380,6 +390,7 @@ export function AdminDashboard() {
           </div>
 
           <TabsContent value="events" className="mt-6">
+            {selectedEventModel === 'communication' && <CommunicationPanel />}
             {selectedEventModel === 'event-type' && <EventTypePanel />}
             {selectedEventModel === 'location' && <LocationPanel />}
             {selectedEventModel === 'room' && <RoomPanel />}
@@ -727,6 +738,13 @@ export function AdminDashboard() {
 
           <TabsContent value="extra-items" className="mt-6">
             {selectedExtraItemModel === 'acsi' && <AcsiExtraItemPanel />}
+            {selectedExtraItemModel === 'accommodation-type' && <AccommodationTypePanel />}
+            {selectedExtraItemModel === 'tshirt-type' && (
+              <div className="space-y-6">
+                <TShirtTypePanel />
+                <TShirtCollectionPanel />
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="festivals" className="mt-6">
@@ -785,6 +803,10 @@ export function AdminDashboard() {
 
           <TabsContent value="payments" className="mt-6">
             <PaymentsPanel />
+          </TabsContent>
+
+          <TabsContent value="contributions" className="mt-6">
+            <ContributionsManagementPanel />
           </TabsContent>
         </Tabs>
       </div>
@@ -1185,6 +1207,10 @@ function EventForm({ onSuccess, initialData }: { onSuccess: () => void; initialD
   const [selectedMemberships, setSelectedMemberships] = useState<{ id: number; name: string }[]>(
     initialData?.memberships?.map(m => ({ id: m.id, name: m.name })) ?? []
   );
+  const { extraItems, loading: loadingExtraItems } = useExtraItems(accessToken);
+  const [selectedExtraItems, setSelectedExtraItems] = useState<{ id: number; name: string }[]>(
+    initialData?.available_extra_items?.map(i => ({ id: i.id, name: i.name })) ?? []
+  );
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(initialData?.effective_image ?? null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1231,6 +1257,7 @@ function EventForm({ onSuccess, initialData }: { onSuccess: () => void; initialD
       extras: Number(extras) || 0,
       accepted_role_ids: selectedRoles.map(r => r.id),
       membership_ids: selectedMemberships.map(m => m.id),
+      available_extra_item_ids: selectedExtraItems.map(i => i.id),
       block_payment: blockPayment,
     };
     try {
@@ -1387,6 +1414,16 @@ function EventForm({ onSuccess, initialData }: { onSuccess: () => void; initialD
               loading={loadingMemberships}
               placeholder="Search membership…"
               onChange={setSelectedMemberships}
+            />
+          </div>
+          <div className="mt-4">
+            <MultiSearchSelect
+              label="Available Extra Items"
+              items={extraItems}
+              selected={selectedExtraItems}
+              loading={loadingExtraItems}
+              placeholder="Search extra item…"
+              onChange={setSelectedExtraItems}
             />
           </div>
           <div className="flex items-center gap-3 mt-4">
