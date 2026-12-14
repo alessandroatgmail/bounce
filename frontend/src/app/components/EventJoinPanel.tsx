@@ -313,7 +313,12 @@ export function EventJoinPanel({
                 ? 'Nessun livello configurato per questo festival: contatta la scuola per iscriverti.'
                 : 'No levels configured for this festival yet — contact the school to register.'}
             </p>
-          ) : isAuthenticated ? (
+          ) : event.memberships.length === 0 && event.next_membership_opens_at ? (
+            <Button size="sm" disabled className="bg-[#2b2b2b] text-white opacity-50">
+              {it ? 'Disponibile dal ' : 'Opens on '}
+              {new Date(event.next_membership_opens_at).toLocaleDateString(it ? 'it-IT' : 'en-GB')}
+            </Button>
+          ) : event.memberships.length === 0 ? null : isAuthenticated ? (
             <Button
               size="sm"
               className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white flex items-center gap-1"

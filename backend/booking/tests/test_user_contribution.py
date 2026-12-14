@@ -2571,3 +2571,120 @@ class TestMembershipBookingWindow:
         m = self._windowed_membership(end=-1)
         res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
         assert "membership_id" in res.data
+
+
+class TestMembershipMaxPacksBookingValidation:
+    """
+    A membership with max_packs set can't be booked once its non-cancelled
+    contributions reach that cap, even while its booking window is open.
+    """
+
+    def _capped_membership(self, max_packs, **overrides):
+        return Membership.objects.create(
+            name=overrides.pop("name", "Capped"),
+            contribution=overrides.pop("contribution", 50),
+            max_packs=max_packs,
+            **overrides,
+        )
+
+    def test_booking_under_cap_returns_201(self, student_client, db):
+        m = self._capped_membership(max_packs=2)
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=m)
+        res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED
+
+    def test_booking_at_cap_returns_400(self, student_client, db):
+        m = self._capped_membership(max_packs=1)
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=m)
+        res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
+        assert res.status_code == http_status.HTTP_400_BAD_REQUEST
+
+    def test_cancelled_contributions_do_not_count_toward_cap(self, student_client, db):
+        m = self._capped_membership(max_packs=1)
+        Contribution.objects.create(
+            amount=50, user=User.objects.create_user(email="other@bounce.com"),
+            membership=m, status=ContributionStatus.CANCELLED,
+        )
+        res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED
+
+    def test_booking_at_cap_with_future_end_date_still_returns_400(self, student_client, db):
+        m = self._capped_membership(max_packs=1, end_date=timezone.now() + timedelta(days=30))
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=m)
+        res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
+        assert res.status_code == http_status.HTTP_400_BAD_REQUEST
+
+    def test_max_packs_zero_is_treated_as_no_cap(self, student_client, db):
+        m = self._capped_membership(max_packs=0)
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=m)
+        res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED
+
+    def test_booking_without_max_packs_returns_201(self, student_client, db):
+        m = self._capped_membership(max_packs=None)
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=m)
+        res = student_client.post(LIST_URL, {"membership_id": m.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED
+
+
+class TestMembershipPackGroupBookingValidation:
+    """Memberships sharing a pack_group tag share one combined max_packs
+    cap: booking one tagged membership is blocked once contributions on
+    ANY membership in the group reach that cap."""
+
+    def _grouped_membership(self, max_packs, pack_group, **overrides):
+        return Membership.objects.create(
+            name=overrides.pop("name", "Early Bird"),
+            contribution=overrides.pop("contribution", 50),
+            max_packs=max_packs,
+            pack_group=pack_group,
+            **overrides,
+        )
+
+    def test_booking_blocked_once_combined_group_contributions_reach_cap(self, student_client, db):
+        a = self._grouped_membership(max_packs=1, pack_group="early-bird", name="A")
+        b = self._grouped_membership(max_packs=1, pack_group="early-bird", name="B")
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=a)
+        res = student_client.post(LIST_URL, {"membership_id": b.pk}, format="json")
+        assert res.status_code == http_status.HTTP_400_BAD_REQUEST
+
+    def test_booking_allowed_under_combined_group_cap(self, student_client, db):
+        a = self._grouped_membership(max_packs=2, pack_group="early-bird", name="A")
+        b = self._grouped_membership(max_packs=2, pack_group="early-bird", name="B")
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=a)
+        res = student_client.post(LIST_URL, {"membership_id": b.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED
+
+    def test_ungrouped_membership_unaffected_by_other_groups_cap(self, student_client, db):
+        early_bird = self._grouped_membership(max_packs=1, pack_group="early-bird", name="Early Bird")
+        normal = Membership.objects.create(name="Normal", contribution=80, max_packs=None, pack_group=None)
+        Contribution.objects.create(
+            amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=early_bird,
+        )
+        res = student_client.post(LIST_URL, {"membership_id": normal.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED
+
+    def test_sibling_without_its_own_max_packs_still_blocked_at_group_cap(self, student_client, db):
+        a = self._grouped_membership(max_packs=1, pack_group="early-bird", name="A")
+        b = self._grouped_membership(max_packs=None, pack_group="early-bird", name="B")
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=a)
+        res = student_client.post(LIST_URL, {"membership_id": b.pk}, format="json")
+        assert res.status_code == http_status.HTTP_400_BAD_REQUEST
+
+
+class TestMembershipUnlocksAfterPackGroupBookingValidation:
+    """A normal-price pack tagged unlocks_after_pack_group can't be booked
+    until the named pack_group's combined cap is reached."""
+
+    def test_booking_blocked_while_referenced_group_has_room(self, student_client, db):
+        Membership.objects.create(name="Early Bird", contribution=50, max_packs=2, pack_group="early-bird")
+        normal = Membership.objects.create(name="Normal", contribution=80, unlocks_after_pack_group="early-bird")
+        res = student_client.post(LIST_URL, {"membership_id": normal.pk}, format="json")
+        assert res.status_code == http_status.HTTP_400_BAD_REQUEST
+
+    def test_booking_allowed_once_referenced_group_is_full(self, student_client, db):
+        early_bird = Membership.objects.create(name="Early Bird", contribution=50, max_packs=1, pack_group="early-bird")
+        normal = Membership.objects.create(name="Normal", contribution=80, unlocks_after_pack_group="early-bird")
+        Contribution.objects.create(amount=50, user=User.objects.create_user(email="other@bounce.com"), membership=early_bird)
+        res = student_client.post(LIST_URL, {"membership_id": normal.pk}, format="json")
+        assert res.status_code == http_status.HTTP_201_CREATED

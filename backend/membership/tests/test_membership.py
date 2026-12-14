@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import status as http_status
 
+from booking.models import Contribution, ContributionStatus
 from event.models import Event
 from membership.models import Membership, MembershipRule
 from utils.mock_event import make_event_payload
@@ -12,7 +13,8 @@ LIST_URL = "/api/membership/memberships/"
 RULE_URL = "/api/membership/rules/"
 
 MEMBERSHIP_FIELDS = {"id", "name", "type", "contribution", "color", "max_events", "duration", "rules",
-                     "start_date", "end_date", "fix_events", "only_cash", "couple", "events_only"}
+                     "start_date", "end_date", "fix_events", "only_cash", "couple", "events_only", "max_packs",
+                     "pack_group", "unlocks_after_pack_group"}
 RULE_FIELDS = {"id", "membership", "event_type", "max_events"}
 
 
@@ -245,6 +247,42 @@ class TestMembershipCreate:
         membership = Membership.objects.get(pk=response.data["id"])
         assert membership.couple is True
 
+    def test_create_default_max_packs_is_null(self, staff_client, db):
+        payload = make_membership_payload()
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.data["max_packs"] is None
+
+    def test_create_stores_max_packs(self, staff_client, db):
+        payload = make_membership_payload(max_packs=5)
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.data["max_packs"] == 5
+        membership = Membership.objects.get(pk=response.data["id"])
+        assert membership.max_packs == 5
+
+    def test_create_default_pack_group_is_null(self, staff_client, db):
+        payload = make_membership_payload()
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.data["pack_group"] is None
+
+    def test_create_stores_pack_group(self, staff_client, db):
+        payload = make_membership_payload(pack_group="early-bird")
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.data["pack_group"] == "early-bird"
+        membership = Membership.objects.get(pk=response.data["id"])
+        assert membership.pack_group == "early-bird"
+
+    def test_create_default_unlocks_after_pack_group_is_null(self, staff_client, db):
+        payload = make_membership_payload()
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.data["unlocks_after_pack_group"] is None
+
+    def test_create_stores_unlocks_after_pack_group(self, staff_client, db):
+        payload = make_membership_payload(unlocks_after_pack_group="early-bird")
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.data["unlocks_after_pack_group"] == "early-bird"
+        membership = Membership.objects.get(pk=response.data["id"])
+        assert membership.unlocks_after_pack_group == "early-bird"
+
 
 # ── Staff retrieve ────────────────────────────────────────────────────────────
 
@@ -353,6 +391,51 @@ class TestMembershipPartialUpdate:
         staff_client.patch(detail_url(membership.pk), {"couple": True}, format="json")
         membership.refresh_from_db()
         assert membership.couple is True
+
+    def test_patch_max_packs(self, staff_client, db):
+        membership = create_membership()
+        assert membership.max_packs is None
+        staff_client.patch(detail_url(membership.pk), {"max_packs": 10}, format="json")
+        membership.refresh_from_db()
+        assert membership.max_packs == 10
+
+    def test_patch_clear_max_packs(self, staff_client, db):
+        membership = create_membership()
+        membership.max_packs = 10
+        membership.save()
+        staff_client.patch(detail_url(membership.pk), {"max_packs": None}, format="json")
+        membership.refresh_from_db()
+        assert membership.max_packs is None
+
+    def test_patch_pack_group(self, staff_client, db):
+        membership = create_membership()
+        assert membership.pack_group is None
+        staff_client.patch(detail_url(membership.pk), {"pack_group": "early-bird"}, format="json")
+        membership.refresh_from_db()
+        assert membership.pack_group == "early-bird"
+
+    def test_patch_clear_pack_group(self, staff_client, db):
+        membership = create_membership()
+        membership.pack_group = "early-bird"
+        membership.save()
+        staff_client.patch(detail_url(membership.pk), {"pack_group": None}, format="json")
+        membership.refresh_from_db()
+        assert membership.pack_group is None
+
+    def test_patch_unlocks_after_pack_group(self, staff_client, db):
+        membership = create_membership()
+        assert membership.unlocks_after_pack_group is None
+        staff_client.patch(detail_url(membership.pk), {"unlocks_after_pack_group": "early-bird"}, format="json")
+        membership.refresh_from_db()
+        assert membership.unlocks_after_pack_group == "early-bird"
+
+    def test_patch_clear_unlocks_after_pack_group(self, staff_client, db):
+        membership = create_membership()
+        membership.unlocks_after_pack_group = "early-bird"
+        membership.save()
+        staff_client.patch(detail_url(membership.pk), {"unlocks_after_pack_group": None}, format="json")
+        membership.refresh_from_db()
+        assert membership.unlocks_after_pack_group is None
 
     def test_patch_clear_color(self, staff_client, db):
         membership = create_membership(color="#111111")
@@ -689,6 +772,191 @@ class TestMembershipStudentWindowVisibility:
         membership = make_windowed_membership(end=timezone.now() - timedelta(days=1))
         response = staff_client.get(detail_url(membership.pk))
         assert response.status_code == http_status.HTTP_200_OK
+
+
+# ── max_packs cap ─────────────────────────────────────────────────────────────
+
+def make_contribution(membership, user, status=ContributionStatus.CONFIRMED):
+    return Contribution.objects.create(amount=10, user=user, membership=membership, status=status)
+
+
+class TestMembershipMaxPacksVisibility:
+    """Students must not see (or be able to pick) a membership whose
+    max_packs cap has been reached by non-cancelled contributions, even
+    while its booking window is still open."""
+
+    def test_student_sees_membership_with_no_max_packs(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=None)
+        make_contribution(membership, student_user)
+        response = student_client.get(LIST_URL)
+        assert len(response.data) == 1
+
+    def test_student_sees_membership_under_cap(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=2)
+        make_contribution(membership, student_user)
+        response = student_client.get(LIST_URL)
+        assert len(response.data) == 1
+
+    def test_student_does_not_see_membership_at_cap(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=2)
+        make_contribution(membership, student_user)
+        make_contribution(membership, student_user)
+        response = student_client.get(LIST_URL)
+        assert response.data == []
+
+    def test_student_does_not_see_membership_over_cap(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=1)
+        make_contribution(membership, student_user)
+        make_contribution(membership, student_user)
+        response = student_client.get(LIST_URL)
+        assert response.data == []
+
+    def test_cancelled_contributions_do_not_count_toward_cap(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=1)
+        make_contribution(membership, student_user, status=ContributionStatus.CANCELLED)
+        make_contribution(membership, student_user, status=ContributionStatus.CANCELLED)
+        response = student_client.get(LIST_URL)
+        assert len(response.data) == 1
+
+    def test_cap_reached_hides_membership_regardless_of_future_end_date(self, student_client, student_user, db):
+        membership = Membership.objects.create(
+            name="Plan", contribution=50, max_packs=1,
+            end_date=timezone.now() + timedelta(days=30),
+        )
+        make_contribution(membership, student_user)
+        response = student_client.get(LIST_URL)
+        assert response.data == []
+
+    def test_max_packs_zero_is_treated_as_no_cap(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=0)
+        make_contribution(membership, student_user)
+        response = student_client.get(LIST_URL)
+        assert len(response.data) == 1
+
+    def test_student_retrieve_at_cap_returns_404(self, student_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=1)
+        make_contribution(membership, student_user)
+        response = student_client.get(detail_url(membership.pk))
+        assert response.status_code == http_status.HTTP_404_NOT_FOUND
+
+    def test_staff_sees_membership_at_cap(self, staff_client, student_user, db):
+        membership = Membership.objects.create(name="Plan", contribution=50, max_packs=1)
+        make_contribution(membership, student_user)
+        response = staff_client.get(LIST_URL)
+        assert len(response.data) == 1
+
+
+# ── pack_group: shared max_packs cap across several tagged memberships ───────
+
+class TestMembershipPackGroupVisibility:
+    """Memberships sharing a pack_group tag share one combined max_packs
+    cap: contributions on ANY membership in the group count against it."""
+
+    def test_group_hidden_once_combined_contributions_reach_cap(self, student_client, student_user, db):
+        early_bird_a = Membership.objects.create(
+            name="Early Bird A", contribution=50, max_packs=2, pack_group="early-bird",
+        )
+        early_bird_b = Membership.objects.create(
+            name="Early Bird B", contribution=60, max_packs=2, pack_group="early-bird",
+        )
+        make_contribution(early_bird_a, student_user)
+        make_contribution(early_bird_b, student_user)
+        response = student_client.get(LIST_URL)
+        assert response.data == []
+
+    def test_group_still_shown_under_combined_cap(self, student_client, student_user, db):
+        early_bird_a = Membership.objects.create(
+            name="Early Bird A", contribution=50, max_packs=2, pack_group="early-bird",
+        )
+        early_bird_b = Membership.objects.create(
+            name="Early Bird B", contribution=60, max_packs=2, pack_group="early-bird",
+        )
+        make_contribution(early_bird_a, student_user)
+        response = student_client.get(LIST_URL)
+        assert {m["id"] for m in response.data} == {early_bird_a.pk, early_bird_b.pk}
+
+    def test_ungrouped_membership_unaffected_by_other_groups_cap(self, student_client, student_user, db):
+        early_bird = Membership.objects.create(
+            name="Early Bird", contribution=50, max_packs=1, pack_group="early-bird",
+        )
+        normal = Membership.objects.create(name="Normal", contribution=80, max_packs=None, pack_group=None)
+        make_contribution(early_bird, student_user)
+        response = student_client.get(LIST_URL)
+        assert {m["id"] for m in response.data} == {normal.pk}
+
+    def test_group_cap_reached_hides_both_tagged_memberships_retrieve(self, student_client, student_user, db):
+        early_bird_a = Membership.objects.create(
+            name="Early Bird A", contribution=50, max_packs=1, pack_group="early-bird",
+        )
+        early_bird_b = Membership.objects.create(
+            name="Early Bird B", contribution=60, max_packs=1, pack_group="early-bird",
+        )
+        make_contribution(early_bird_a, student_user)
+        response = student_client.get(detail_url(early_bird_b.pk))
+        assert response.status_code == http_status.HTTP_404_NOT_FOUND
+
+    def test_sibling_without_its_own_max_packs_still_hidden_at_group_cap(self, student_client, student_user, db):
+        """A sibling that doesn't repeat max_packs itself still shares the
+        group's cap, taken from whichever member(s) declare it."""
+        early_bird_a = Membership.objects.create(
+            name="Early Bird A", contribution=50, max_packs=1, pack_group="early-bird",
+        )
+        early_bird_b = Membership.objects.create(
+            name="Early Bird B", contribution=60, max_packs=None, pack_group="early-bird",
+        )
+        make_contribution(early_bird_a, student_user)
+        response = student_client.get(LIST_URL)
+        assert {m["id"] for m in response.data} == set()
+
+
+# ── unlocks_after_pack_group: fallback pack revealed once a group sells out ──
+
+class TestMembershipUnlocksAfterPackGroupVisibility:
+    """A membership tagged unlocks_after_pack_group stays hidden while the
+    named pack_group still has room, and appears once that group's combined
+    max_packs cap is reached — e.g. a normal-price pack after an early-bird
+    tier sells out."""
+
+    def test_fallback_hidden_while_referenced_group_has_room(self, student_client, student_user, db):
+        Membership.objects.create(name="Early Bird", contribution=50, max_packs=2, pack_group="early-bird")
+        normal = Membership.objects.create(
+            name="Normal", contribution=80, unlocks_after_pack_group="early-bird",
+        )
+        response = student_client.get(LIST_URL)
+        assert normal.pk not in {m["id"] for m in response.data}
+
+    def test_fallback_shown_once_referenced_group_is_full(self, student_client, student_user, db):
+        early_bird = Membership.objects.create(name="Early Bird", contribution=50, max_packs=1, pack_group="early-bird")
+        normal = Membership.objects.create(
+            name="Normal", contribution=80, unlocks_after_pack_group="early-bird",
+        )
+        make_contribution(early_bird, student_user)
+        response = student_client.get(LIST_URL)
+        assert {m["id"] for m in response.data} == {normal.pk}
+
+    def test_fallback_hidden_when_referenced_group_has_no_cap(self, student_client, student_user, db):
+        """An uncapped referenced group never counts as 'sold out'."""
+        Membership.objects.create(name="Early Bird", contribution=50, max_packs=None, pack_group="early-bird")
+        normal = Membership.objects.create(
+            name="Normal", contribution=80, unlocks_after_pack_group="early-bird",
+        )
+        response = student_client.get(LIST_URL)
+        assert normal.pk not in {m["id"] for m in response.data}
+
+    def test_fallback_hidden_when_referenced_group_does_not_exist(self, student_client, student_user, db):
+        normal = Membership.objects.create(
+            name="Normal", contribution=80, unlocks_after_pack_group="nonexistent",
+        )
+        response = student_client.get(LIST_URL)
+        assert normal.pk not in {m["id"] for m in response.data}
+
+    def test_fallback_retrieve_returns_404_while_group_has_room(self, student_client, student_user, db):
+        Membership.objects.create(name="Early Bird", contribution=50, max_packs=2, pack_group="early-bird")
+        normal = Membership.objects.create(
+            name="Normal", contribution=80, unlocks_after_pack_group="early-bird",
+        )
+        response = student_client.get(detail_url(normal.pk))
+        assert response.status_code == http_status.HTTP_404_NOT_FOUND
 
 
 # ── fix_events (events always bundled with a membership) ─────────────────────

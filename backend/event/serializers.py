@@ -383,6 +383,7 @@ class EventSerializer(serializers.ModelSerializer):
     available_spot = serializers.SerializerMethodField()
     accommodation_assignment = serializers.SerializerMethodField()
     required_acsi_extra_item = serializers.SerializerMethodField()
+    next_membership_opens_at = serializers.SerializerMethodField()
 
     class Meta:
         model = Event
@@ -413,6 +414,7 @@ class EventSerializer(serializers.ModelSerializer):
             "children_levels",
             "accommodation_assignment",
             "required_acsi_extra_item",
+            "next_membership_opens_at",
         ]
 
     def get_memberships(self, obj):
@@ -439,6 +441,19 @@ class EventSerializer(serializers.ModelSerializer):
             now = timezone.now()
             extra_items = [i for i in extra_items if i.expiration_date > now]
         return EventExtraItemSerializer(extra_items, many=True).data
+
+    def get_next_membership_opens_at(self, obj):
+        # Surfaced to everyone (not gated by is_staff, unlike get_memberships
+        # above) so the frontend can show "opens on <date>" while nothing is
+        # bookable yet instead of a dead Join button. Only a future
+        # start_date counts — a membership that's merely sold out has no
+        # date to reopen on.
+        now = timezone.now()
+        future_dates = [
+            m.start_date for m in obj.memberships.all()
+            if m.start_date and m.start_date > now
+        ]
+        return min(future_dates) if future_dates else None
 
     def get_children_levels(self, obj):
         # Availability colors only make sense for a fixed-choice festival
