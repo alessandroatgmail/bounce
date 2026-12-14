@@ -206,6 +206,7 @@ class TestEventStaffList:
             "required_acsi_extra_item",
             "memberships",
             "available_extra_items",
+            "next_membership_opens_at",
         }
         assert set(response.data['results'][0].keys()) == expected
 
@@ -633,7 +634,8 @@ class TestEventMemberships:
         response = staff_client.post(LIST_URL, payload, format="json")
         assert set(response.data["memberships"][0].keys()) == {
             "id", "name", "type", "contribution", "color", "max_events", "duration", "rules",
-            "start_date", "end_date", "fix_events", "only_cash", "couple", "events_only",
+            "start_date", "end_date", "fix_events", "only_cash", "couple", "events_only", "max_packs",
+            "pack_group", "unlocks_after_pack_group",
         }
 
     def test_admin_can_replace_memberships_via_put(self, staff_client, world_data):
@@ -807,6 +809,63 @@ class TestEventMembershipWindowVisibility:
         event = create_event(status=Status.PUBLISHED, multi_events=True)
         event.memberships.set([m])
         assert self._list_memberships(student_client, event.pk) == []
+
+
+class TestEventNextMembershipOpensAt:
+    """
+    next_membership_opens_at surfaces the earliest future start_date among
+    an event's attached memberships, for the frontend to show while none
+    are bookable yet (e.g. "opens on <date>" instead of a dead Join button).
+    It's reported to everyone, independent of is_available/is_staff.
+    """
+
+    def _window(self, start=None, end=None):
+        now = timezone.now()
+        return {
+            "start_date": now + timedelta(days=start) if start is not None else None,
+            "end_date": now + timedelta(days=end) if end is not None else None,
+        }
+
+    def test_null_when_a_membership_is_already_available(self, student_client, world_data):
+        m = create_membership(**self._window(start=-1, end=1))
+        event = create_event(status=Status.PUBLISHED, multi_events=True)
+        event.memberships.set([m])
+        response = student_client.get(detail_url(event.pk))
+        assert response.data["next_membership_opens_at"] is None
+
+    def test_future_membership_start_date_reported(self, student_client, world_data):
+        m = create_membership(**self._window(start=5))
+        event = create_event(status=Status.PUBLISHED, multi_events=True)
+        event.memberships.set([m])
+        response = student_client.get(detail_url(event.pk))
+        assert response.data["next_membership_opens_at"] is not None
+
+    def test_earliest_of_several_future_memberships_reported(self, student_client, world_data):
+        soon = create_membership(**self._window(start=2), name="Soon")
+        later = create_membership(**self._window(start=10), name="Later")
+        event = create_event(status=Status.PUBLISHED, multi_events=True)
+        event.memberships.set([soon, later])
+        response = student_client.get(detail_url(event.pk))
+        assert response.data["next_membership_opens_at"] == soon.start_date
+
+    def test_null_when_only_expired_memberships_with_no_future_window(self, student_client, world_data):
+        m = create_membership(**self._window(end=-1))
+        event = create_event(status=Status.PUBLISHED, multi_events=True)
+        event.memberships.set([m])
+        response = student_client.get(detail_url(event.pk))
+        assert response.data["next_membership_opens_at"] is None
+
+    def test_null_when_event_has_no_memberships(self, student_client, world_data):
+        event = create_event(status=Status.PUBLISHED, multi_events=True)
+        response = student_client.get(detail_url(event.pk))
+        assert response.data["next_membership_opens_at"] is None
+
+    def test_reported_the_same_for_staff(self, staff_client, world_data):
+        m = create_membership(**self._window(start=5))
+        event = create_event(status=Status.PUBLISHED, multi_events=True)
+        event.memberships.set([m])
+        response = staff_client.get(detail_url(event.pk))
+        assert response.data["next_membership_opens_at"] is not None
 
 
 # ── Solo workshop (one-shot, no partner) ──────────────────────────────────────
