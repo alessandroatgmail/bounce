@@ -33,6 +33,9 @@ const EMPTY_PAYLOAD: MembershipPayload = {
   fix_event_ids: [],
   only_cash: false,
   couple: false,
+  max_packs: null,
+  pack_group: null,
+  unlocks_after_pack_group: null,
 };
 
 // ISO (with timezone) ⇄ datetime-local input value ("YYYY-MM-DDTHH:mm")
@@ -137,6 +140,50 @@ function MembershipForm({
             value={form.max_events}
             onChange={e => set('max_events', parseInt(e.target.value) || 0)}
           />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="m-max-packs">{language === 'it' ? 'Max iscrizioni vendibili' : 'Max packs sellable'}</Label>
+          <Input
+            id="m-max-packs"
+            type="number"
+            min={0}
+            value={form.max_packs ?? ''}
+            placeholder={language === 'it' ? 'Illimitato' : 'Unlimited'}
+            onChange={e => set('max_packs', e.target.value === '' ? null : parseInt(e.target.value) || 0)}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="m-pack-group">{language === 'it' ? 'Gruppo pacchetti' : 'Pack group'}</Label>
+          <Input
+            id="m-pack-group"
+            value={form.pack_group ?? ''}
+            placeholder={language === 'it' ? 'es. early-bird' : 'e.g. early-bird'}
+            onChange={e => set('pack_group', e.target.value || null)}
+          />
+          <p className="text-xs text-gray-400">
+            {language === 'it'
+              ? 'I piani con lo stesso gruppo condividono un unico limite "Max iscrizioni vendibili" combinato.'
+              : 'Plans sharing the same group share one combined "Max packs sellable" cap.'}
+          </p>
+        </div>
+
+        <div className="col-span-2 space-y-2">
+          <Label htmlFor="m-unlocks-after">
+            {language === 'it' ? 'Visibile dopo l’esaurimento del gruppo' : 'Visible after group sells out'}
+          </Label>
+          <Input
+            id="m-unlocks-after"
+            value={form.unlocks_after_pack_group ?? ''}
+            placeholder={language === 'it' ? 'es. early-bird' : 'e.g. early-bird'}
+            onChange={e => set('unlocks_after_pack_group', e.target.value || null)}
+          />
+          <p className="text-xs text-gray-400">
+            {language === 'it'
+              ? 'Questo piano resta nascosto finché il gruppo pacchetti indicato non raggiunge il suo limite, poi diventa prenotabile (es. prezzo normale dopo l’early bird).'
+              : 'This plan stays hidden until the named pack group reaches its cap, then becomes bookable (e.g. normal price after an early-bird tier sells out).'}
+          </p>
         </div>
 
         <div className="space-y-2">
@@ -383,6 +430,9 @@ export function MembershipPanel() {
     fix_event_ids: m.fix_events.map(ev => ev.id),
     only_cash: m.only_cash,
     couple: m.couple,
+    max_packs: m.max_packs,
+    pack_group: m.pack_group,
+    unlocks_after_pack_group: m.unlocks_after_pack_group,
   });
 
   const toFixEventDrafts = (m: Membership): { id: number; name: string }[] =>
@@ -457,6 +507,8 @@ export function MembershipPanel() {
                 <TableHead>{language === 'it' ? 'Quota' : 'Contribution'}</TableHead>
                 <TableHead>{language === 'it' ? 'Pagamento' : 'Payment'}</TableHead>
                 <TableHead>{language === 'it' ? 'Max eventi' : 'Max events'}</TableHead>
+                <TableHead>{language === 'it' ? 'Max iscrizioni' : 'Max packs'}</TableHead>
+                <TableHead>{language === 'it' ? 'Gruppo' : 'Group'}</TableHead>
                 <TableHead>{language === 'it' ? 'Durata' : 'Duration'}</TableHead>
                 <TableHead>{language === 'it' ? 'Disponibilità' : 'Availability'}</TableHead>
                 <TableHead>{language === 'it' ? 'Regole' : 'Rules'}</TableHead>
@@ -467,7 +519,7 @@ export function MembershipPanel() {
             <TableBody>
               {memberships.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center text-gray-400 py-8">
+                  <TableCell colSpan={12} className="text-center text-gray-400 py-8">
                     {language === 'it' ? 'Nessun piano di iscrizione.' : 'No membership plans yet.'}
                   </TableCell>
                 </TableRow>
@@ -498,6 +550,26 @@ export function MembershipPanel() {
                     </div>
                   </TableCell>
                   <TableCell>{m.max_events}</TableCell>
+                  <TableCell>
+                    {m.max_packs != null
+                      ? m.max_packs
+                      : <span className="text-xs text-gray-400">—</span>}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {m.pack_group && (
+                        <Badge variant="secondary" className="text-xs">{m.pack_group}</Badge>
+                      )}
+                      {m.unlocks_after_pack_group && (
+                        <Badge variant="outline" className="text-xs">
+                          {language === 'it' ? 'dopo: ' : 'after: '}{m.unlocks_after_pack_group}
+                        </Badge>
+                      )}
+                      {!m.pack_group && !m.unlocks_after_pack_group && (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     {m.duration > 0
                       ? (language === 'it' ? `${m.duration} mesi` : `${m.duration} mo`)

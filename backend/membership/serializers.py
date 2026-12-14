@@ -32,7 +32,7 @@ class MembershipSerializer(serializers.ModelSerializer):
         model = Membership
         fields = ["id", "name", "type", "contribution", "color", "max_events", "duration",
                   "start_date", "end_date", "rules", "fix_events", "fix_event_ids", "only_cash", "couple",
-                  "events_only"]
+                  "events_only", "max_packs", "pack_group", "unlocks_after_pack_group"]
 
 class DiscountSerializer(serializers.ModelSerializer):
     class Meta:

@@ -102,6 +102,12 @@ export interface EventItem {
   // FreeFestivalContributionSerializer.create()), so the frontend shows
   // it as a fixed line item rather than letting the student pick it.
   required_acsi_extra_item: EventExtraItem | null;
+  // Earliest future start_date among this event's attached memberships,
+  // reported even when `memberships` above is empty — lets the frontend
+  // show "opens on <date>" instead of a dead Join button. Null when
+  // nothing is scheduled to open later (e.g. a plan is already bookable,
+  // or everything attached is permanently sold out).
+  next_membership_opens_at: string | null;
 }
 
 // Lightweight shape of a child event (a festival session, or one occurrence
