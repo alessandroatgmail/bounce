@@ -106,7 +106,7 @@ function ScheduleClassCard({
       title={tooltip}
       onClick={() => !isFixed && onToggle()}
       className={[
-        'relative rounded-lg p-2 text-white text-xs shadow-sm h-full transition-all',
+        'relative rounded-lg p-2 text-black text-xs shadow-sm h-full transition-all',
         isFixed ? 'cursor-not-allowed' : isDisabled ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer hover:brightness-110 active:scale-[0.98]',
         isSelected ? 'ring-2 ring-white ring-offset-1 ring-offset-transparent brightness-110' : '',
       ].join(' ')}
