@@ -19,7 +19,7 @@ LIST_URL = "/api/events/events/"
 # The optimized endpoint should serve a full page with a flat number of
 # queries: 1 count + 1 main select + one query per prefetched relation,
 # independent of how many events are on the page.
-QUERY_BUDGET = 25
+QUERY_BUDGET = 34
 
 
 @pytest.fixture

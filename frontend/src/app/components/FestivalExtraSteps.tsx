@@ -136,6 +136,10 @@ export default function FestivalExtraSteps({
   // inline per-field errors instead of waiting for a submit click it no
   // longer has.
   const [showAlloggioValidation, setShowAlloggioValidation] = useState(false);
+  // Disables Continue while the roommate emails' live eligibility check
+  // (active account, not already in a room for this event) is in flight —
+  // see handleContinueClick below.
+  const [checkingRoommates, setCheckingRoommates] = useState(false);
 
   // Computed up here, not just inside the 'accommodation'/'items'
   // branches, so the recap step can show what was picked without
@@ -242,10 +246,12 @@ export default function FestivalExtraSteps({
       state.roommateEmails.forEach((email, i) => onRoommateEmailChange(i, email));
     };
 
-    // The button is never disabled — every unmet requirement is instead
-    // listed in a popup on click, same as the schedule step's own continue
-    // button, so the student always sees exactly what's still missing.
-    const handleContinueClick = () => {
+    // The button is never disabled on a missing/malformed field — every
+    // such requirement is instead listed in a popup on click, same as the
+    // schedule step's own continue button. The roommate eligibility check
+    // below is the one exception: it needs a round-trip, so the button is
+    // disabled (see checkingRoommates) only for that brief window.
+    const handleContinueClick = async () => {
       const errors: string[] = [];
       if (!accommodationChoiceMade) errors.push(t('festival.extras.accommodationChoiceRequired'));
       if (!roomTypeChoiceMade) errors.push(t('festival.extras.roomTypeChoiceRequired'));
@@ -257,6 +263,53 @@ export default function FestivalExtraSteps({
         errors.push(language === 'it'
           ? 'Devi accettare tutte le comunicazioni richieste.'
           : 'You must accept all the required communications.');
+      }
+      // Caught here first, before the live round-trip below — same direct
+      // comparison as the class-partner self-check (FestivalSchedulePage's
+      // handleContinue), rather than relying only on the backend's own
+      // self-exclusion inside the check-email lookup (which would just
+      // report "not eligible" with no indication it's actually self).
+      const selfEmail = user?.email?.trim().toLowerCase();
+      const selfRoommateEmails = selfEmail
+        ? roommateEmails.filter(Boolean).filter(e => e.trim().toLowerCase() === selfEmail)
+        : [];
+      if (selfRoommateEmails.length > 0) {
+        errors.push(t('festival.extras.roommateEmailSelf'));
+        setShowAlloggioValidation(true);
+      }
+      // Re-check each remaining roommate email live — an active account,
+      // not already seated in an AccommodationRoom for this event (same
+      // endpoint PartnerEmailInput uses elsewhere, with check=room). Lost
+      // when AlloggioStep replaced the old live-checked roommate input with
+      // plain <input>s; the backend still enforces this at submission
+      // (AccommodationSelectionSerializer), but only here does the student
+      // see it before actually submitting.
+      if (roommateEmailsValid && accommodationRoomType === 'friends' && accessToken) {
+        setCheckingRoommates(true);
+        try {
+          const checks = await Promise.all(
+            roommateEmails.filter(Boolean).filter(e => !selfRoommateEmails.includes(e)).map(async email => {
+              const params = new URLSearchParams({
+                email: email.trim(), event_id: String(festival.id), check: 'room',
+              });
+              try {
+                const res = await authFetch(`/api/auth/check-email/?${params}`, accessToken);
+                return { email, eligible: res.ok };
+              } catch {
+                return { email, eligible: false };
+              }
+            }),
+          );
+          const ineligible = checks.filter(c => !c.eligible);
+          if (ineligible.length > 0) {
+            errors.push(...ineligible.map(
+              c => `${c.email} ${t('festival.extras.roommateEmailNotEligible')}`,
+            ));
+            setShowAlloggioValidation(true);
+          }
+        } finally {
+          setCheckingRoommates(false);
+        }
       }
       if (errors.length > 0) {
         setDialogErrors(errors);
@@ -312,7 +365,9 @@ export default function FestivalExtraSteps({
           <Button
             className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
             onClick={handleContinueClick}
+            disabled={checkingRoommates}
           >
+            {checkingRoommates && <Loader2 className="size-4 mr-1 animate-spin" />}
             {t('festival.extras.continue')}
           </Button>
         </div>

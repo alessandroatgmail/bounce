@@ -310,6 +310,7 @@ const translations = {
     'festival.registration.detailsPerClass': 'Ruolo / partner per lezione',
     'festival.registration.partnerEmailRequired': 'Inserisci l\'email del partner, oppure scegli "nessun partner".',
     'festival.registration.partnerEmailNoAccount': 'Nessun account con questa email. Va bene comunque: invitiamo il partner e la lezione verrà confermata quando si registrerà.',
+    'festival.registration.partnerEmailSelf': 'Non puoi inserire la tua stessa email come partner.',
     'festival.registration.errorDialogTitle': 'Impossibile completare l\'iscrizione',
     'festival.registration.register': 'Iscriviti',
     'festival.registration.recap': 'Riepilogo',
@@ -343,6 +344,8 @@ const translations = {
     'festival.extras.genderPreferNotToSay': 'Preferisco non specificarlo',
     'festival.extras.roommateEmail': 'Email compagno/a di stanza',
     'festival.extras.roommateEmailRequired': 'Inserisci un indirizzo email valido per ogni compagno/a di stanza.',
+    'festival.extras.roommateEmailNotEligible': 'non ha un account attivo, oppure ha già una stanza per questo evento.',
+    'festival.extras.roommateEmailSelf': 'Non puoi inserire la tua stessa email come compagno/a di stanza.',
     'festival.extras.tshirt': 'T-shirt',
     'festival.extras.selectTshirt': 'Seleziona una t-shirt…',
     'festival.extras.acsiRequired': 'Tessera ACSI (obbligatoria)',
@@ -726,6 +729,7 @@ const translations = {
     'festival.registration.detailsPerClass': 'Role / partner per class',
     'festival.registration.partnerEmailRequired': 'Enter the partner\'s email, or choose "no partner".',
     'festival.registration.partnerEmailNoAccount': "No account with this email yet. That's fine — we'll invite them, and the class is confirmed once they register.",
+    'festival.registration.partnerEmailSelf': "You can't add yourself as partner.",
     'festival.registration.errorDialogTitle': 'Couldn\'t complete the registration',
     'festival.registration.register': 'Register',
     'festival.registration.recap': 'Recap',
@@ -759,6 +763,8 @@ const translations = {
     'festival.extras.genderPreferNotToSay': 'Prefer not to say',
     'festival.extras.roommateEmail': 'Roommate email',
     'festival.extras.roommateEmailRequired': 'Enter a valid email address for each roommate.',
+    'festival.extras.roommateEmailNotEligible': "doesn't have an active account, or already has a room for this event.",
+    'festival.extras.roommateEmailSelf': "You can't add yourself as a roommate.",
     'festival.extras.tshirt': 'T-shirt',
 
     // AlloggioStep (the accommodation card inside the extras step) — its
