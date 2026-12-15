@@ -295,7 +295,7 @@ const translations = {
     'festival.registration.title': 'Iscrizione',
     'festival.registration.membership': 'Scegli il pacchetto',
     'festival.registration.selectMembership': 'Seleziona abbonamento…',
-    'festival.registration.role': 'Sceglie il tuo ruolo',
+    'festival.registration.role': 'Scegli il tuo ruolo',
     'festival.registration.selectRole': 'Seleziona ruolo…',
     'festival.registration.flexibleRole': 'Flessibile (scegli il ruolo per ogni lezione)',
     'festival.registration.samePartnerForAll': 'Stesso partner per ogni lezione',
