@@ -364,6 +364,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   onContinue,
 }, ref) {
   const { t, language } = useLanguage();
+  const { user } = useAuth();
   // Shown preemptively off the whole festival's children, not just the
   // currently selected ones — otherwise this scaffolding (role picker,
   // "same partner" toggle) would pop in and out as the selection changes.
@@ -454,10 +455,28 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
       const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
       return partnerChoice === 'shared' && email.trim().length === 0;
     });
+    // Caught here too, not just server-side — same comparison the backend
+    // falls back to (FreeFestivalEventEntrySerializer.validate() in
+    // backend/booking/serializers.py), so the student sees it immediately
+    // on "Continua" instead of only after the final submit round-trip.
+    const selfPartnerEvents = partnerChoice === 'solo' || !user?.email ? [] : selectedEvents.filter(ev => {
+      if (ev.already_booked) return false;
+      const email = sharedPartner ? partnerEmail : (perEventPartnerEmails[ev.id] ?? '');
+      return email.trim().toLowerCase() === user.email.trim().toLowerCase();
+    });
+    const perEventMessages: Record<number, string> = {};
     if (missingPartnerEvents.length > 0) {
       const message = t('festival.registration.partnerEmailRequired');
-      setPerEventErrors(Object.fromEntries(missingPartnerEvents.map(ev => [ev.id, message])));
+      missingPartnerEvents.forEach(ev => { perEventMessages[ev.id] = message; });
       errors.push(...missingPartnerEvents.map(ev => `${ev.name}: ${message}`));
+    }
+    if (selfPartnerEvents.length > 0) {
+      const message = t('festival.registration.partnerEmailSelf');
+      selfPartnerEvents.forEach(ev => { perEventMessages[ev.id] = message; });
+      errors.push(...selfPartnerEvents.map(ev => `${ev.name}: ${message}`));
+    }
+    if (Object.keys(perEventMessages).length > 0) {
+      setPerEventErrors(perEventMessages);
     }
 
     if (errors.length > 0) {

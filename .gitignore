@@ -34,3 +34,4 @@ celerybeat-data/
 
 # API test scripts (local seeding / review-site helpers)
 api-tests/
+/testing/chrome/

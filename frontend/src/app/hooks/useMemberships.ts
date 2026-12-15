@@ -31,6 +31,9 @@ export interface Membership {
   fix_events: { id: number; name: string }[];
   only_cash: boolean;
   couple: boolean;
+  max_packs: number | null;
+  pack_group: string | null;
+  unlocks_after_pack_group: string | null;
 }
 
 export interface MembershipPayload {
@@ -45,6 +48,9 @@ export interface MembershipPayload {
   fix_event_ids: number[];
   only_cash: boolean;
   couple: boolean;
+  max_packs: number | null;
+  pack_group: string | null;
+  unlocks_after_pack_group: string | null;
 }
 
 export const MEMBERSHIP_TYPES = [

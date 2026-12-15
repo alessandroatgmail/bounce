@@ -19,15 +19,19 @@ also assigns a room immediately:
 If no room is or can be made available, the whole registration is
 rejected (400) before any Contribution is created.
 """
+import threading
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
 from django.core import mail
 from django.utils import timezone
 from rest_framework import status as http_status
+from rest_framework.test import APIClient
 
 from booking.models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, Contribution, ExtraItem
+from booking.serializers import AccommodationSelectionSerializer
 from event.models import Event, EventType, Location
 from membership.models import Membership
 from users.models import User
@@ -704,6 +708,74 @@ class TestFreeFestivalAccommodation:
         assert response.status_code == http_status.HTTP_400_BAD_REQUEST, response.data
         assert Contribution.objects.count() == 0
         assert AccommodationRoom.objects.filter(extra_item=extra_item, event=festival).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_concurrent_friends_room_requests_cannot_double_seat_same_roommate(self, world_data):
+        """validate()'s "already assigned to a room" check and create()'s
+        actual room-creation/users.add() are not atomic with each other —
+        two requests naming the same not-yet-seated roommate can each pass
+        validate() before either commits, then both create a room and add
+        that roommate, seating them in two rooms for the same event."""
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        extra_item = make_mixed_accommodation_extra_item(
+            festival, location, occupants_per_room=3, available_rooms=5,
+        )
+        submitter_a = make_student('submitter-a@bounce.com')
+        submitter_b = make_student('submitter-b@bounce.com')
+        target_roommate = make_student('target-roommate@bounce.com')
+
+        def make_client(user):
+            client = APIClient()
+            client.force_authenticate(user=user)
+            return client
+
+        def payload():
+            return {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [target_roommate.email],
+                },
+            }
+
+        barrier = threading.Barrier(2)
+        original_validate = AccommodationSelectionSerializer.validate
+
+        def validate_then_wait(self, attrs):
+            result = original_validate(self, attrs)
+            barrier.wait(timeout=5)
+            return result
+
+        results = {}
+
+        def run(key, user):
+            results[key] = make_client(user).post(LIST_URL, payload(), format="json")
+
+        with patch.object(AccommodationSelectionSerializer, 'validate', validate_then_wait):
+            thread_a = threading.Thread(target=run, args=("a", submitter_a))
+            thread_b = threading.Thread(target=run, args=("b", submitter_b))
+            thread_a.start()
+            thread_b.start()
+            thread_a.join()
+            thread_b.join()
+
+        statuses = {results["a"].status_code, results["b"].status_code}
+        # Exactly one request should win the race and succeed; the other
+        # must be cleanly rejected (not silently succeed and double-seat
+        # target_roommate).
+        assert statuses == {http_status.HTTP_201_CREATED, http_status.HTTP_400_BAD_REQUEST}, (
+            results["a"].status_code, results["a"].data, results["b"].status_code, results["b"].data,
+        )
+        rooms_with_target = AccommodationRoom.objects.filter(
+            extra_item=extra_item, event=festival, users=target_roommate,
+        )
+        assert rooms_with_target.count() == 1, (
+            "target_roommate ended up seated in more than one friends room "
+            f"for the same event: {list(rooms_with_target.values_list('id', flat=True))}"
+        )
+        assert Contribution.objects.count() == 1
 
     def test_friends_room_resubmission_by_already_seated_roommate_joins_existing_room(
         self, student_client, student_user, world_data,
