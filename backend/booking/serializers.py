@@ -1,6 +1,6 @@
 from collections import Counter
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import connection, transaction
 
 from decimal import Decimal
 from django.contrib.auth import get_user_model
@@ -17,6 +17,11 @@ from membership.models import Membership, Discount
 from membership.serializers import MembershipSerializer, DiscountSerializer
 from .models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, BookingStatus, Contribution, ContributionStatus, ExtraItem, TShirtType, TShirtCollection
 from .utils import sync_bookings, book_events_for_contribution, _recurring_children_window
+
+# Arbitrary namespace for the advisory lock create() takes on an event's id
+# below — just keeps this lock's keyspace from colliding with any other
+# pg_advisory_xact_lock(classid, objid) use elsewhere.
+ACCOMMODATION_ROOM_LOCK_NAMESPACE = 1001
 
 
 
@@ -336,6 +341,16 @@ class AccommodationSelectionSerializer(serializers.Serializer):
             ).first() if current_user else None
             roommates = []
             for email in roommate_emails:
+                # Checked directly on the raw email first, before the
+                # lookup below — current_user is a *different* in-memory
+                # instance than whatever that lookup resolves, so this
+                # doesn't depend on it succeeding or on model
+                # __eq__/pk-equality (same fix as the class-partner
+                # self-check in FreeFestivalEventEntrySerializer.validate()).
+                if current_user and current_user.email and email.strip().lower() == current_user.email.strip().lower():
+                    raise serializers.ValidationError({
+                        'roommate_emails': "you can't list yourself as a roommate"
+                    })
                 roommate = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
                 if roommate is None:
                     raise serializers.ValidationError({
@@ -669,6 +684,16 @@ class FreeFestivalEventEntrySerializer(serializers.Serializer):
     def validate(self, attrs):
         partner_email = attrs.get('partner_email')
         partner = attrs.get('partner_id')
+        user = self.context["request"].user
+        # Checked directly on the raw email first, before any lookup —
+        # self.context['request'].user is a *different* in-memory instance
+        # than whatever `partner` resolves to below (fetched by a separate
+        # query), so this doesn't depend on that resolution or on model
+        # __eq__/pk-equality succeeding at all.
+        if partner_email and user.email and partner_email.strip().lower() == user.email.strip().lower():
+            raise serializers.ValidationError({
+                'partner_id': "you can't add yourself as partner"
+            })
         if partner_email and not partner:
             # No account registered with this email is no longer rejected
             # here — the student can name anyone by email; partner_id
@@ -1163,6 +1188,19 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
             contribution = self._create_contribution_shell(validated_data, event)
 
             if accommodation:
+                # Closes the race between validate()'s "roommate not yet
+                # seated" check and the room creation below: without this,
+                # two concurrent friends-room requests naming the same
+                # not-yet-seated roommate can each pass validate() before
+                # either commits, then both create a room and add that
+                # roommate, seating them in two rooms for the same event.
+                # Held for the rest of this transaction, released on
+                # commit/rollback — no manual unlock needed.
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT pg_advisory_xact_lock(%s, %s)",
+                        [ACCOMMODATION_ROOM_LOCK_NAMESPACE, event.id],
+                    )
                 accommodation_extra_item = accommodation['extra_item_id']
                 contribution.extra_items.add(accommodation_extra_item)
                 occupants_per_room = accommodation_extra_item.accommodation_type.occupants_per_room
@@ -1207,10 +1245,25 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                         type=AccomodationRoomType.FRIENDS, users=contribution.user,
                     ).first()
                     if existing_room is None:
+                        roommates = accommodation.get('roommates', [])
+                        # Re-check each roommate here, now serialized by the
+                        # advisory lock above — validate() ran before any
+                        # lock was held, so a second request naming the same
+                        # roommate can have passed that check while this one
+                        # was still mid-flight. Same check/message as
+                        # AccommodationSelectionSerializer.validate().
+                        for roommate in roommates:
+                            if AccommodationRoom.objects.filter(event=event, users=roommate).exists():
+                                raise serializers.ValidationError({
+                                    'accommodation': {
+                                        'roommate_emails': (
+                                            f'"{roommate.email}" is already assigned to a room for this event.'
+                                        )
+                                    }
+                                })
                         room = AccommodationRoom.objects.create(
                             extra_item=accommodation_extra_item, event=event, type=AccomodationRoomType.FRIENDS,
                         )
-                        roommates = accommodation.get('roommates', [])
                         room.users.add(contribution.user, *roommates)
                         if roommates:
                             service._notify_accommodation_friends(contribution.user, roommates, event)
