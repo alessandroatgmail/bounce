@@ -681,15 +681,26 @@ function PartnerSelectionSection({
           </div>
         </>
       )}
-      {!sharedPartner && detailRows.length > 0 && (
+      {/* Gated on detailRows alone, NOT on !sharedPartner — a flexible
+          role still needs a per-class picker even with "Stesso partner",
+          since role and partner choice are independent. (Regression:
+          this list used to be gated on !sharedPartner too, which hid the
+          role picker entirely for flexible+shared and left "Continua"
+          permanently failing with "select a role for each class" with no
+          way to satisfy it — caught by Chrome testing.) */}
+      {detailRows.length > 0 && (
         <div className="space-y-2">
           {/* There's no single shared email box here for this note to sit
               next to, so it belongs right above the per-class list it
-              explains instead. */}
-          <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
-            <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
-            <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
-          </div>
+              explains — only relevant for "Partner diversi" though, since
+              a flexible-role-only row (shared partner) has no partner
+              input to name. */}
+          {!sharedPartner && (
+            <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
+              <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
+              <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
+            </div>
+          )}
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
             {t('festival.registration.detailsPerClass')}
           </p>
