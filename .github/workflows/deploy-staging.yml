@@ -34,8 +34,13 @@ jobs:
             # before anything changes.
             git rev-parse HEAD > /home/deploy/last_known_good_commit
 
+            # checkout -B (not reset --hard): force-creates/resets the
+            # local "staging" branch to match origin/staging exactly,
+            # every time — guarantees the local branch is actually named
+            # "staging" even if an earlier manual checkout left it under
+            # some other name (see the same fix in deploy-production.yml).
             git fetch origin staging
-            git reset --hard origin/staging
+            git checkout -B staging origin/staging
 
             # Build first: on failure nothing has changed yet and the
             # running containers keep serving the previous version.

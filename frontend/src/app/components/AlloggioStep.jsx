@@ -32,7 +32,7 @@ function roomTypesFor(gender) {
 }
 
 const MEAL_KEYS = [
-  { dayKey: "festival.extras.alloggio.dayFriday", mealsKey: "festival.extras.alloggio.mealsDinner", noteKey: "festival.extras.alloggio.noteNight" },
+  { dayKey: "festival.extras.alloggio.dayFriday", mealsKey: "festival.extras.alloggio.mealsLunchDinner", noteKey: "festival.extras.alloggio.noteNight" },
   { dayKey: "festival.extras.alloggio.daySaturday", mealsKey: "festival.extras.alloggio.mealsFull", noteKey: "festival.extras.alloggio.noteNight" },
   { dayKey: "festival.extras.alloggio.daySunday", mealsKey: "festival.extras.alloggio.mealsFull", noteKey: "festival.extras.alloggio.noteNight" },
   { dayKey: "festival.extras.alloggio.dayMonday", mealsKey: "festival.extras.alloggio.mealsBreakfast", noteKey: "festival.extras.alloggio.noteCheckout" },

@@ -1,6 +1,7 @@
-import { Fragment, useMemo } from 'react';
-import { CheckCircle2, Loader2, MapPin } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
+import { CheckCircle2, Info, Loader2, MapPin } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useFestivalDays } from '../hooks/useFestivalDays';
 import { useUserBookings } from '../hooks/useUserBookings';
 import type { EventSimple } from '../hooks/useEvents';
@@ -40,20 +41,38 @@ export function MapLink({ location, className }: { location: FestivalRoom['room'
 }
 
 function ClassCard({ cls, purchased, dimmed }: { cls: EventSimple; purchased: boolean; dimmed: boolean }) {
+  const { t, language } = useLanguage();
+  const it = language === 'it';
+  // Same hover-on-desktop (tooltip) / tap-to-expand-on-mobile (Info button)
+  // pattern as ScheduleClassCard in FestivalSchedulePage.tsx — this is the
+  // read-only schedule shown on the festival's public event-detail page.
+  const description = (it ? cls.info_it : cls.info_en) || cls.info || '';
+  const [expanded, setExpanded] = useState(false);
   const tooltip = [
     cls.name,
     `${cls.start_date.slice(11, 16)}–${cls.end_date.slice(11, 16)}`,
     cls.level?.name,
     cls.artists.length > 0 ? cls.artists.map(a => a.full_name).join(', ') : null,
+    description || null,
   ].filter(Boolean).join('\n');
 
   return (
     <div
       title={tooltip}
-      className="rounded-lg p-2 text-white shadow-sm h-full"
+      className="relative rounded-lg p-2 text-black shadow-sm h-full"
       style={{ backgroundColor: cls.color ?? '#e67e22', opacity: dimmed ? 0.35 : 1 }}
     >
-      <div className="text-sm font-medium flex items-center gap-1 leading-tight">
+      {description && (
+        <button
+          type="button"
+          onClick={e => { e.stopPropagation(); setExpanded(v => !v); }}
+          className={`md:hidden absolute top-1.5 right-1.5 drop-shadow ${expanded ? 'text-white' : 'text-white/80 hover:text-white'}`}
+          aria-label={expanded ? t('festival.schedule.hideDetails') : t('festival.schedule.showDetails')}
+        >
+          <Info className="size-4" />
+        </button>
+      )}
+      <div className="text-sm font-medium flex items-center gap-1 leading-tight pr-4">
         {purchased && <CheckCircle2 className="size-3.5 flex-shrink-0" />}
         <span className="truncate">{cls.name}</span>
       </div>
@@ -63,6 +82,11 @@ function ClassCard({ cls, purchased, dimmed }: { cls: EventSimple; purchased: bo
       </div>
       {cls.artists.length > 0 && (
         <div className="text-xs opacity-80 truncate">{cls.artists.map(a => a.full_name).join(', ')}</div>
+      )}
+      {description && expanded && (
+        <div className="md:hidden text-xs opacity-90 mt-1.5 pt-1.5 border-t border-white/25 whitespace-pre-line">
+          {description}
+        </div>
       )}
     </div>
   );
