@@ -42,6 +42,20 @@ server {
         add_header Service-Worker-Allowed "/";
     }
 
+    # ── Built JS/CSS chunks — hashed filenames, so a stale reference to
+    # one that no longer exists (browser tab left open across a deploy
+    # that replaced dist/) must 404 cleanly, never fall back to
+    # index.html: that would serve HTML with a 200 for a <script> or
+    # dynamic import() request, and the browser rejects it with
+    # "text/html is not a valid JavaScript MIME type" instead of a
+    # clear, catchable 404 (see the vite:preloadError handler in
+    # src/main.tsx, which reloads the page once to pick up the new
+    # build when this happens).
+    location /assets/ {
+        root /usr/share/nginx/html;
+        try_files $uri =404;
+    }
+
     # ── React app ─────────────────────────────────────────────────
     location / {
         root /usr/share/nginx/html;
