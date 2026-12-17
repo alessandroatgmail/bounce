@@ -284,7 +284,16 @@ export default function FestivalExtraSteps({
       // plain <input>s; the backend still enforces this at submission
       // (AccommodationSelectionSerializer), but only here does the student
       // see it before actually submitting.
-      if (roommateEmailsValid && accommodationRoomType === 'friends' && accessToken) {
+      // Skipped entirely when accommodationAssignment is set: that means
+      // the student is the INVITED party (someone else already booked
+      // them a room) — roommateEmails here just holds the inviter's email,
+      // pre-filled for display (see FestivalSchedulePage's accommodation_
+      // assignment handling), not a new roommate being named. Re-checking
+      // it would always fail, since the inviter legitimately already has
+      // a room — the backend's own create() already special-cases this
+      // exact case (already_seated/existing_room) and just joins the
+      // existing room, so the frontend must not block it first.
+      if (roommateEmailsValid && accommodationRoomType === 'friends' && accessToken && !accommodationAssignment) {
         setCheckingRoommates(true);
         try {
           const checks = await Promise.all(
