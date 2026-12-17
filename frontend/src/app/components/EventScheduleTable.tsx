@@ -50,7 +50,7 @@ function ClassCard({ cls, purchased, dimmed }: { cls: EventSimple; purchased: bo
   return (
     <div
       title={tooltip}
-      className="rounded-lg p-2 text-white shadow-sm h-full"
+      className="rounded-lg p-2 text-black shadow-sm h-full"
       style={{ backgroundColor: cls.color ?? '#e67e22', opacity: dimmed ? 0.35 : 1 }}
     >
       <div className="text-sm font-medium flex items-center gap-1 leading-tight">

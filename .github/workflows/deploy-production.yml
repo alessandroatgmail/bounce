@@ -39,12 +39,16 @@ jobs:
             # command away. Written BEFORE we change anything.
             git rev-parse HEAD > /home/deploy/last_known_good_commit
 
-            # reset --hard instead of pull: if someone edited a file on
+            # checkout -B instead of pull: if someone edited a file on
             # the server during an incident, pull fails with a conflict
-            # and leaves the deploy half-done. reset makes the server an
-            # exact copy of the branch, every time.
+            # and leaves the deploy half-done. -B force-creates/resets
+            # the local "main" branch to match origin/main exactly, every
+            # time — unlike a bare "reset --hard", this also guarantees
+            # the local branch is actually named "main" even if an
+            # earlier manual checkout on this box left it under some
+            # other name.
             git fetch origin main
-            git reset --hard origin/main
+            git checkout -B main origin/main
 
             # Build first. If the build fails, nothing has changed yet
             # and the running containers keep serving the old version.
