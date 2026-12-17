@@ -121,10 +121,10 @@ function ScheduleClassCard({
         <button
           type="button"
           onClick={e => { e.stopPropagation(); setExpanded(v => !v); }}
-          className="md:hidden absolute top-1.5 right-6 text-white/80 hover:text-white"
+          className={`md:hidden absolute top-1.5 right-6 drop-shadow ${expanded ? 'text-white' : 'text-white/80 hover:text-white'}`}
           aria-label={expanded ? t('festival.schedule.hideDetails') : t('festival.schedule.showDetails')}
         >
-          <ChevronDown className={`size-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+          <Info className="size-4" />
         </button>
       )}
       <div className="font-medium truncate leading-tight pr-4">{ev.name}</div>
@@ -582,7 +582,10 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
               </label>
             ))}
           </div>
-          {partnerChoice !== 'solo' && (
+          {/* For "per_event" this note moves down to PerClassPartnerDetails,
+              right above that per-class list instead of up here — there's
+              no single shared email box here for it to sit next to. */}
+          {partnerChoice === 'shared' && (
             <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
               <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
               <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
@@ -679,6 +682,15 @@ function PerClassPartnerDetails({
 
   return (
     <div className="space-y-2">
+      {/* Moved here from the top panel for "different partner per class" —
+          there's no single shared email box up there for it to sit next
+          to, so it belongs right above the per-class list it explains. */}
+      {!sharedPartner && (
+        <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
+          <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
+          <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
+        </div>
+      )}
       <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
         {t('festival.registration.detailsPerClass')}
       </p>
