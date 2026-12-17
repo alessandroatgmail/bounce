@@ -342,6 +342,11 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   onPartnerEmailChange: (v: string) => void;
   perEventPartnerEmails: Record<number, string>;
   onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
+  // Owned by the parent (not local state here) so the per-class detail
+  // rows — which show these same errors — can be rendered further down
+  // the page, after the day schedule, via PerClassPartnerDetails.
+  perEventErrors: Record<number, string>;
+  onPerEventErrorsChange: (errors: Record<number, string>) => void;
   onContinue: () => void;
 }>(function RegistrationPanel({
   festival,
@@ -361,6 +366,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   onPartnerEmailChange,
   perEventPartnerEmails,
   onPerEventPartnerEmailChange,
+  onPerEventErrorsChange,
   onContinue,
 }, ref) {
   const { t, language } = useLanguage();
@@ -384,13 +390,13 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   const isFlexible = selectedRoleId === FLEXIBLE_ROLE;
   const selectedCount = selectedEvents.length;
 
-  // One consolidated list for the popup, plus a per-event map so the
-  // specific offending row can also be flagged in red — both client-side
-  // checks (unresolved partner email) and backend-reported errors
-  // (already-booked partner, missing role, plan limit, …) feed into the
-  // same two pieces of state instead of separate ad-hoc error UIs.
+  // The popup list, plus a per-event map (owned by the parent — see
+  // PerClassPartnerDetails) so the specific offending row can also be
+  // flagged in red — both client-side checks (unresolved partner email)
+  // and backend-reported errors (already-booked partner, missing role,
+  // plan limit, …) feed into the same two pieces of state instead of
+  // separate ad-hoc error UIs.
   const [dialogErrors, setDialogErrors] = useState<string[]>([]);
-  const [perEventErrors, setPerEventErrors] = useState<Record<number, string>>({});
 
   const remaining = maxEvents !== null ? maxEvents - selectedCount : null;
   const hasSelectedAll = maxEvents === null || selectedCount >= maxEvents;
@@ -403,14 +409,6 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
     ev => ev.already_booked || !eventHasRoles(ev) || !!perEventRoleIds[ev.id],
   );
   const roleSatisfied = !anySelectedHasRoles || (isFlexible ? allPerEventRolesSet : !!selectedRoleId);
-  // Only the rows that actually have something to show — a role picker,
-  // a per-class partner input, or an error — so a roleless class doesn't
-  // render an empty row next to the ones that do.
-  const detailRows = selectedEvents.filter(ev =>
-    !!perEventErrors[ev.id]
-    || (!ev.already_booked && ((isFlexible && eventHasRoles(ev)) || (hasRoles && !sharedPartner))),
-  );
-
 
   // The button is never disabled — every requirement below is instead
   // surfaced as a readable list in the error dialog on click, so the
@@ -421,7 +419,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   // also been chosen.
   const handleContinue = () => {
     setDialogErrors([]);
-    setPerEventErrors({});
+    onPerEventErrorsChange({});
 
     const errors: string[] = [];
 
@@ -476,7 +474,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
       errors.push(...selfPartnerEvents.map(ev => `${ev.name}: ${message}`));
     }
     if (Object.keys(perEventMessages).length > 0) {
-      setPerEventErrors(perEventMessages);
+      onPerEventErrorsChange(perEventMessages);
     }
 
     if (errors.length > 0) {
@@ -610,62 +608,9 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
           )}
         </div>
       )}
-      {/* Fixed role/partner (set once, above) don't need a row here —
-          this list only covers what's chosen per event: a flexible role
-          and/or a partner that differs per class. It also surfaces,
-          regardless of that, which specific class an error (from the
-          popup below) belongs to. */}
-      {detailRows.length > 0 && (
-        <div className="space-y-2 pt-1">
-          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            {t('festival.registration.detailsPerClass')}
-          </p>
-          <div className="space-y-1.5">
-            {detailRows.map(ev => (
-              <div key={ev.id} className="space-y-1">
-                <div className="flex items-center justify-between gap-3 bg-white border rounded-md px-3 py-1.5">
-                  <span className="text-sm text-[#2b2b2b] truncate mr-2">
-                    {ev.name} — {ev.start_date.slice(11, 16)}
-                  </span>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    {isFlexible && eventHasRoles(ev) && (
-                      <Select
-                        value={perEventRoleIds[ev.id] ?? ''}
-                        onValueChange={v => onPerEventRoleChange(ev.id, v)}
-                      >
-                        <SelectTrigger className="w-32 h-8 text-xs">
-                          <SelectValue placeholder={t('festival.registration.selectRole')} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ev.event_type.partner_roles.map(r => (
-                            <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                    {hasRoles && !sharedPartner && (
-                      <div className="w-44">
-                        <PartnerEmailInput
-                          value={perEventPartnerEmails[ev.id] ?? ''}
-                          onChange={email => onPerEventPartnerEmailChange(ev.id, email)}
-                          onResolved={() => {}}
-                          accessToken={accessToken}
-                          language={language}
-                          eventId={ev.id}
-                          notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {perEventErrors[ev.id] && (
-                  <p className="text-xs text-red-600 pl-1">{perEventErrors[ev.id]}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* The per-class detail rows (flexible role and/or a partner that
+          differs per class) render further down the page now, after the
+          day schedule — see PerClassPartnerDetails. */}
     </div>
     <AlertDialog open={dialogErrors.length > 0} onOpenChange={open => !open && setDialogErrors([])}>
       <AlertDialogContent>
@@ -690,6 +635,100 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
     </>
   );
 });
+
+// Split out of RegistrationPanel so it can render after the day schedule
+// instead of above it — the student picks classes first, then (for a
+// flexible role and/or a per-event partner) fills in the details for
+// exactly the classes they just chose, right below the list they're
+// already looking at. perEventErrors/onPerEventRoleChange/
+// onPerEventPartnerEmailChange are the same props RegistrationPanel uses,
+// lifted to the parent so both components share one source of truth.
+function PerClassPartnerDetails({
+  festival,
+  accessToken,
+  selectedEvents,
+  perEventRoleIds,
+  onPerEventRoleChange,
+  sharedPartner,
+  isFlexible,
+  perEventPartnerEmails,
+  onPerEventPartnerEmailChange,
+  perEventErrors,
+}: {
+  festival: EventDetail;
+  accessToken: string | null;
+  selectedEvents: EventSimple[];
+  perEventRoleIds: Record<number, string>;
+  onPerEventRoleChange: (eventId: number, roleId: string) => void;
+  sharedPartner: boolean;
+  isFlexible: boolean;
+  perEventPartnerEmails: Record<number, string>;
+  onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
+  perEventErrors: Record<number, string>;
+}) {
+  const { t, language } = useLanguage();
+  const hasRoles = festival.events.some(eventHasRoles);
+  // Only the rows that actually have something to show — a role picker,
+  // a per-class partner input, or an error — so a roleless class doesn't
+  // render an empty row next to the ones that do.
+  const detailRows = selectedEvents.filter(ev =>
+    !!perEventErrors[ev.id]
+    || (!ev.already_booked && ((isFlexible && eventHasRoles(ev)) || (hasRoles && !sharedPartner))),
+  );
+  if (detailRows.length === 0) return null;
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+        {t('festival.registration.detailsPerClass')}
+      </p>
+      <div className="space-y-1.5">
+        {detailRows.map(ev => (
+          <div key={ev.id} className="space-y-1">
+            {/* Stacked (one row each for name, role, partner) rather than
+                packed into a single flex row — on a narrow screen a shared
+                row squeezed the role/partner inputs in next to the class
+                name, truncating the name down to nothing. */}
+            <div className="flex flex-col gap-1.5 bg-white border rounded-md px-3 py-2">
+              <span className="text-sm text-[#2b2b2b] font-medium">
+                {ev.name} — {ev.start_date.slice(11, 16)}
+              </span>
+              {isFlexible && eventHasRoles(ev) && (
+                <Select
+                  value={perEventRoleIds[ev.id] ?? ''}
+                  onValueChange={v => onPerEventRoleChange(ev.id, v)}
+                >
+                  <SelectTrigger className="w-full h-8 text-xs">
+                    <SelectValue placeholder={t('festival.registration.selectRole')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ev.event_type.partner_roles.map(r => (
+                      <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {hasRoles && !sharedPartner && (
+                <PartnerEmailInput
+                  value={perEventPartnerEmails[ev.id] ?? ''}
+                  onChange={email => onPerEventPartnerEmailChange(ev.id, email)}
+                  onResolved={() => {}}
+                  accessToken={accessToken}
+                  language={language}
+                  eventId={ev.id}
+                  notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
+                />
+              )}
+            </div>
+            {perEventErrors[ev.id] && (
+              <p className="text-xs text-red-600 pl-1">{perEventErrors[ev.id]}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -823,6 +862,10 @@ export function FestivalSchedulePage() {
   const sharedPartner = partnerChoice !== 'per_event';
   const [partnerEmail, setPartnerEmail] = useState('');
   const [perEventPartnerEmails, setPerEventPartnerEmails] = useState<Record<number, string>>({});
+  // Lifted out of RegistrationPanel so the per-class role/partner rows can
+  // be rendered further down the page, after the day schedule, while still
+  // sharing the same error state RegistrationPanel.handleContinue fills in.
+  const [perEventErrors, setPerEventErrors] = useState<Record<number, string>>({});
 
   const handlePartnerChoiceChange = (choice: PartnerChoice) => {
     setPartnerChoice(choice);
@@ -1209,6 +1252,7 @@ export function FestivalSchedulePage() {
             onPartnerEmailChange={setPartnerEmail}
             perEventPartnerEmails={perEventPartnerEmails}
             onPerEventPartnerEmailChange={handlePerEventPartnerEmailChange}
+            onPerEventErrorsChange={setPerEventErrors}
             onContinue={() => setStep(
               hasAccommodationStep(festival) ? 'accommodation' : hasItemsStep(festival) ? 'items' : 'recap',
             )}
@@ -1284,6 +1328,19 @@ export function FestivalSchedulePage() {
               })}
             </div>
           )}
+
+          <PerClassPartnerDetails
+            festival={festival}
+            accessToken={accessToken}
+            selectedEvents={selectedEvents}
+            perEventRoleIds={perEventRoleIds}
+            onPerEventRoleChange={handlePerEventRoleChange}
+            sharedPartner={sharedPartner}
+            isFlexible={selectedRoleId === FLEXIBLE_ROLE}
+            perEventPartnerEmails={perEventPartnerEmails}
+            onPerEventPartnerEmailChange={handlePerEventPartnerEmailChange}
+            perEventErrors={perEventErrors}
+          />
 
           {/* Same "continue" as the Registration panel above, repeated here
               so picking classes further down the schedule doesn't force a
