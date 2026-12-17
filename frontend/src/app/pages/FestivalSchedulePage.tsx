@@ -93,6 +93,7 @@ function ScheduleClassCard({
   const tooltip = [
     ev.name,
     `${ev.start_date.slice(11, 16)}–${ev.end_date.slice(11, 16)}`,
+    ev.styles.length > 0 ? ev.styles.map(s => s.name).join(', ') : null,
     ev.level?.name,
     ev.artists.length > 0 ? ev.artists.map(a => a.full_name).join(', ') : null,
     colors ? Object.entries(colors)
@@ -130,6 +131,7 @@ function ScheduleClassCard({
       <div className="font-medium truncate leading-tight pr-4">{ev.name}</div>
       <div className="opacity-90 text-[11px] mt-0.5">
         {ev.start_date.slice(11, 16)}–{ev.end_date.slice(11, 16)}
+        {ev.styles.length > 0 && ` · ${ev.styles.map(s => s.name).join(', ')}`}
         {ev.level && ` · ${ev.level.name}`}
       </div>
       {showRoom && (
@@ -344,7 +346,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   onPerEventPartnerEmailChange: (eventId: number, email: string) => void;
   // Owned by the parent (not local state here) so the per-class detail
   // rows — which show these same errors — can be rendered further down
-  // the page, after the day schedule, via PerClassPartnerDetails.
+  // the page, after the day schedule, via PartnerSelectionSection.
   perEventErrors: Record<number, string>;
   onPerEventErrorsChange: (errors: Record<number, string>) => void;
   onContinue: () => void;
@@ -391,7 +393,7 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   const selectedCount = selectedEvents.length;
 
   // The popup list, plus a per-event map (owned by the parent — see
-  // PerClassPartnerDetails) so the specific offending row can also be
+  // PartnerSelectionSection) so the specific offending row can also be
   // flagged in red — both client-side checks (unresolved partner email)
   // and backend-reported errors (already-booked partner, missing role,
   // plan limit, …) feed into the same two pieces of state instead of
@@ -536,15 +538,11 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
             </Select>
           </div>
         )}
-        <Button
-          onClick={handleContinue}
-          className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white"
-        >
-          {hasAccommodationStep(festival) || hasItemsStep(festival)
-            ? t('festival.extras.continue')
-            : t('festival.registration.recap')}
-        </Button>
       </div>
+      {/* No "Continua" button here anymore — "Con chi partecipi?" (and its
+          per-class details) moved below the schedule, so this top card no
+          longer ends the set of things to fill in before continuing; the
+          single Continua button is the one after the day schedule now. */}
       {!!selectedMembershipId && remaining !== null && remaining > 0 && (
         <p className="text-xs text-amber-600">
           {language === 'it'
@@ -552,68 +550,9 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
             : `Select ${remaining} more ${remaining === 1 ? 'event' : 'events'} to register`}
         </p>
       )}
-      {hasRoles && (
-        <div className="space-y-2 pt-2 border-t mt-2">
-          <p className="text-sm font-medium text-[#2b2b2b]">{t('festival.registration.partnerQuestion')}</p>
-          <div className="flex flex-col gap-1.5 md:flex-row">
-            {([
-              ['solo', 'festival.registration.partnerSolo', 'festival.registration.partnerSoloDesc'],
-              ['shared', 'festival.registration.partnerShared', 'festival.registration.partnerSharedDesc'],
-              ['per_event', 'festival.registration.partnerPerEvent', 'festival.registration.partnerPerEventDesc'],
-            ] as [PartnerChoice, string, string][]).map(([choice, titleKey, descKey]) => (
-              <label
-                key={choice}
-                className={[
-                  'flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer transition-colors md:flex-1',
-                  partnerChoice === choice ? 'border-[#2b2b2b] bg-[#2b2b2b]/5' : 'border-gray-200 hover:bg-gray-50',
-                ].join(' ')}
-              >
-                <input
-                  type="radio"
-                  name="free-festival-partner-choice"
-                  className="mt-0.5"
-                  checked={partnerChoice === choice}
-                  onChange={() => onPartnerChoiceChange(choice)}
-                />
-                <span>
-                  <span className="block text-sm font-medium text-[#2b2b2b]">{t(titleKey)}</span>
-                  <span className="block text-xs text-gray-500">{t(descKey)}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {/* For "per_event" this note moves down to PerClassPartnerDetails,
-              right above that per-class list instead of up here — there's
-              no single shared email box here for it to sit next to. */}
-          {partnerChoice === 'shared' && (
-            <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
-              <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
-              <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
-            </div>
-          )}
-          {partnerChoice === 'shared' && (
-            <div className="max-w-sm">
-              {/* Still looks the email up live and shows whether that
-                  person is registered — purely informational now, since
-                  the backend is the sole authority on resolving the
-                  email and only ever links the partner's own Booking
-                  once they register themselves. */}
-              <PartnerEmailInput
-                value={partnerEmail}
-                onChange={onPartnerEmailChange}
-                onResolved={() => {}}
-                accessToken={accessToken}
-                language={language}
-                eventId={festival.id}
-                notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
-              />
-            </div>
-          )}
-        </div>
-      )}
-      {/* The per-class detail rows (flexible role and/or a partner that
-          differs per class) render further down the page now, after the
-          day schedule — see PerClassPartnerDetails. */}
+      {/* "Con chi partecipi?" (and its per-class details) now renders
+          after the day schedule instead of here — see
+          PartnerSelectionSection. */}
     </div>
     <AlertDialog open={dialogErrors.length > 0} onOpenChange={open => !open && setDialogErrors([])}>
       <AlertDialogContent>
@@ -639,19 +578,23 @@ const RegistrationPanel = forwardRef<RegistrationPanelHandle, {
   );
 });
 
-// Split out of RegistrationPanel so it can render after the day schedule
-// instead of above it — the student picks classes first, then (for a
-// flexible role and/or a per-event partner) fills in the details for
-// exactly the classes they just chose, right below the list they're
-// already looking at. perEventErrors/onPerEventRoleChange/
-// onPerEventPartnerEmailChange are the same props RegistrationPanel uses,
-// lifted to the parent so both components share one source of truth.
-function PerClassPartnerDetails({
+// Split out of RegistrationPanel so the whole "who's your partner" question
+// (choice + shared email + per-class details) renders after the day
+// schedule instead of above it — the student picks classes first, then
+// decides who they're paired with, right below the list they're already
+// looking at. All this state (partnerChoice, perEventErrors, etc.) is
+// owned by the parent, so RegistrationPanel.handleContinue and this
+// component share one source of truth.
+function PartnerSelectionSection({
   festival,
   accessToken,
   selectedEvents,
   perEventRoleIds,
   onPerEventRoleChange,
+  partnerChoice,
+  onPartnerChoiceChange,
+  partnerEmail,
+  onPartnerEmailChange,
   sharedPartner,
   isFlexible,
   perEventPartnerEmails,
@@ -663,6 +606,10 @@ function PerClassPartnerDetails({
   selectedEvents: EventSimple[];
   perEventRoleIds: Record<number, string>;
   onPerEventRoleChange: (eventId: number, roleId: string) => void;
+  partnerChoice: PartnerChoice;
+  onPartnerChoiceChange: (choice: PartnerChoice) => void;
+  partnerEmail: string;
+  onPartnerEmailChange: (v: string) => void;
   sharedPartner: boolean;
   isFlexible: boolean;
   perEventPartnerEmails: Record<number, string>;
@@ -671,6 +618,7 @@ function PerClassPartnerDetails({
 }) {
   const { t, language } = useLanguage();
   const hasRoles = festival.events.some(eventHasRoles);
+  if (!hasRoles) return null;
   // Only the rows that actually have something to show — a role picker,
   // a per-class partner input, or an error — so a roleless class doesn't
   // render an empty row next to the ones that do.
@@ -678,66 +626,131 @@ function PerClassPartnerDetails({
     !!perEventErrors[ev.id]
     || (!ev.already_booked && ((isFlexible && eventHasRoles(ev)) || (hasRoles && !sharedPartner))),
   );
-  if (detailRows.length === 0) return null;
 
   return (
-    <div className="space-y-2">
-      {/* Moved here from the top panel for "different partner per class" —
-          there's no single shared email box up there for it to sit next
-          to, so it belongs right above the per-class list it explains. */}
-      {!sharedPartner && (
-        <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
-          <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
-          <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
-        </div>
-      )}
-      <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-        {t('festival.registration.detailsPerClass')}
-      </p>
-      <div className="space-y-1.5">
-        {detailRows.map(ev => (
-          <div key={ev.id} className="space-y-1">
-            {/* Stacked (one row each for name, role, partner) rather than
-                packed into a single flex row — on a narrow screen a shared
-                row squeezed the role/partner inputs in next to the class
-                name, truncating the name down to nothing. */}
-            <div className="flex flex-col gap-1.5 bg-white border rounded-md px-3 py-2">
-              <span className="text-sm text-[#2b2b2b] font-medium">
-                {ev.name} — {ev.start_date.slice(11, 16)}
-              </span>
-              {isFlexible && eventHasRoles(ev) && (
-                <Select
-                  value={perEventRoleIds[ev.id] ?? ''}
-                  onValueChange={v => onPerEventRoleChange(ev.id, v)}
-                >
-                  <SelectTrigger className="w-full h-8 text-xs">
-                    <SelectValue placeholder={t('festival.registration.selectRole')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ev.event_type.partner_roles.map(r => (
-                      <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              {hasRoles && !sharedPartner && (
-                <PartnerEmailInput
-                  value={perEventPartnerEmails[ev.id] ?? ''}
-                  onChange={email => onPerEventPartnerEmailChange(ev.id, email)}
-                  onResolved={() => {}}
-                  accessToken={accessToken}
-                  language={language}
-                  eventId={ev.id}
-                  notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
-                />
-              )}
-            </div>
-            {perEventErrors[ev.id] && (
-              <p className="text-xs text-red-600 pl-1">{perEventErrors[ev.id]}</p>
-            )}
-          </div>
+    <div className="border rounded-lg p-4 bg-gray-50 space-y-3">
+      <p className="text-sm font-medium text-[#2b2b2b]">{t('festival.registration.partnerQuestion')}</p>
+      <div className="flex flex-col gap-1.5 md:flex-row">
+        {([
+          ['solo', 'festival.registration.partnerSolo', 'festival.registration.partnerSoloDesc'],
+          ['shared', 'festival.registration.partnerShared', 'festival.registration.partnerSharedDesc'],
+          ['per_event', 'festival.registration.partnerPerEvent', 'festival.registration.partnerPerEventDesc'],
+        ] as [PartnerChoice, string, string][]).map(([choice, titleKey, descKey]) => (
+          <label
+            key={choice}
+            className={[
+              'flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer transition-colors md:flex-1',
+              partnerChoice === choice ? 'border-[#2b2b2b] bg-[#2b2b2b]/5' : 'border-gray-200 hover:bg-gray-50',
+            ].join(' ')}
+          >
+            <input
+              type="radio"
+              name="free-festival-partner-choice"
+              className="mt-0.5"
+              checked={partnerChoice === choice}
+              onChange={() => onPartnerChoiceChange(choice)}
+            />
+            <span>
+              <span className="block text-sm font-medium text-[#2b2b2b]">{t(titleKey)}</span>
+              <span className="block text-xs text-gray-500">{t(descKey)}</span>
+            </span>
+          </label>
         ))}
       </div>
+      {partnerChoice === 'shared' && (
+        <>
+          <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
+            <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
+            <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
+          </div>
+          <div className="max-w-sm">
+            {/* Still looks the email up live and shows whether that person
+                is registered — purely informational now, since the backend
+                is the sole authority on resolving the email and only ever
+                links the partner's own Booking once they register
+                themselves. */}
+            <PartnerEmailInput
+              value={partnerEmail}
+              onChange={onPartnerEmailChange}
+              onResolved={() => {}}
+              accessToken={accessToken}
+              language={language}
+              eventId={festival.id}
+              notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
+            />
+          </div>
+        </>
+      )}
+      {/* Gated on detailRows alone, NOT on !sharedPartner — a flexible
+          role still needs a per-class picker even with "Stesso partner",
+          since role and partner choice are independent. (Regression:
+          this list used to be gated on !sharedPartner too, which hid the
+          role picker entirely for flexible+shared and left "Continua"
+          permanently failing with "select a role for each class" with no
+          way to satisfy it — caught by Chrome testing.) */}
+      {detailRows.length > 0 && (
+        <div className="space-y-2">
+          {/* There's no single shared email box here for this note to sit
+              next to, so it belongs right above the per-class list it
+              explains — only relevant for "Partner diversi" though, since
+              a flexible-role-only row (shared partner) has no partner
+              input to name. */}
+          {!sharedPartner && (
+            <div className="flex items-start gap-1.5 rounded-md bg-orange-100 p-2.5">
+              <Info className="size-4 flex-shrink-0 text-red-800 mt-0.5" />
+              <p className="text-xs text-red-800">{t('festival.registration.partnerNote')}</p>
+            </div>
+          )}
+          <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+            {t('festival.registration.detailsPerClass')}
+          </p>
+          <div className="space-y-1.5">
+            {detailRows.map(ev => (
+              <div key={ev.id} className="space-y-1">
+                {/* Stacked (one row each for name, role, partner) rather
+                    than packed into a single flex row — on a narrow screen
+                    a shared row squeezed the role/partner inputs in next
+                    to the class name, truncating the name down to
+                    nothing. */}
+                <div className="flex flex-col gap-1.5 bg-white border rounded-md px-3 py-2">
+                  <span className="text-sm text-[#2b2b2b] font-medium">
+                    {ev.name} — {ev.start_date.slice(11, 16)}
+                  </span>
+                  {isFlexible && eventHasRoles(ev) && (
+                    <Select
+                      value={perEventRoleIds[ev.id] ?? ''}
+                      onValueChange={v => onPerEventRoleChange(ev.id, v)}
+                    >
+                      <SelectTrigger className="w-full h-8 text-xs">
+                        <SelectValue placeholder={t('festival.registration.selectRole')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ev.event_type.partner_roles.map(r => (
+                          <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {hasRoles && !sharedPartner && (
+                    <PartnerEmailInput
+                      value={perEventPartnerEmails[ev.id] ?? ''}
+                      onChange={email => onPerEventPartnerEmailChange(ev.id, email)}
+                      onResolved={() => {}}
+                      accessToken={accessToken}
+                      language={language}
+                      eventId={ev.id}
+                      notFoundMessage={t('festival.registration.partnerEmailNoAccount')}
+                    />
+                  )}
+                </div>
+                {perEventErrors[ev.id] && (
+                  <p className="text-xs text-red-600 pl-1">{perEventErrors[ev.id]}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1341,12 +1354,16 @@ export function FestivalSchedulePage() {
             </div>
           )}
 
-          <PerClassPartnerDetails
+          <PartnerSelectionSection
             festival={festival}
             accessToken={accessToken}
             selectedEvents={selectedEvents}
             perEventRoleIds={perEventRoleIds}
             onPerEventRoleChange={handlePerEventRoleChange}
+            partnerChoice={partnerChoice}
+            onPartnerChoiceChange={handlePartnerChoiceChange}
+            partnerEmail={partnerEmail}
+            onPartnerEmailChange={setPartnerEmail}
             sharedPartner={sharedPartner}
             isFlexible={selectedRoleId === FLEXIBLE_ROLE}
             perEventPartnerEmails={perEventPartnerEmails}
