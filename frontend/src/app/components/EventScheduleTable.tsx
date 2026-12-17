@@ -51,6 +51,7 @@ function ClassCard({ cls, purchased, dimmed }: { cls: EventSimple; purchased: bo
   const tooltip = [
     cls.name,
     `${cls.start_date.slice(11, 16)}–${cls.end_date.slice(11, 16)}`,
+    cls.styles.length > 0 ? cls.styles.map(s => s.name).join(', ') : null,
     cls.level?.name,
     cls.artists.length > 0 ? cls.artists.map(a => a.full_name).join(', ') : null,
     description || null,
@@ -78,6 +79,7 @@ function ClassCard({ cls, purchased, dimmed }: { cls: EventSimple; purchased: bo
       </div>
       <div className="text-xs opacity-90 mt-0.5">
         {cls.start_date.slice(11, 16)}–{cls.end_date.slice(11, 16)}
+        {cls.styles.length > 0 && ` · ${cls.styles.map(s => s.name).join(', ')}`}
         {cls.level && ` · ${cls.level.name}`}
       </div>
       {cls.artists.length > 0 && (
