@@ -293,6 +293,58 @@ class TestFreeFestivalAccommodation:
         ).get()
         assert list(new_room.users.all()) == [student_user]
 
+    def test_mixed_room_joins_partial_room_even_when_total_rooms_exceed_cap(
+        self, student_client, student_user, world_data,
+    ):
+        """available_rooms caps how many AccommodationRoom rows can ever
+        exist for the extra_item (shared across every room type) — but that
+        cap should only ever gate *creating a new room*. A request that can
+        join an already-existing, same-type room with a free bed must
+        succeed regardless of how many rooms (of any type, full or not)
+        already exist, even past the nominal cap."""
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        # available_rooms is enforced unconditionally by AccommodationRoom's
+        # own save() on every single creation (see models.py), so it has to
+        # stay generous while this fixture's 4 rooms are being created, then
+        # get lowered on the already-saved AccommodationType afterwards —
+        # simulating a cap that's since become too low for rooms that
+        # already exist, same as what's being tested here.
+        extra_item = make_mixed_accommodation_extra_item(
+            festival, location, occupants_per_room=2, available_rooms=10,
+        )
+        for i in range(3):
+            full_room = AccommodationRoom.objects.create(
+                extra_item=extra_item, event=festival, type=AccomodationRoomType.FEMALE,
+            )
+            full_room.users.add(make_student(f'full{i}a@bounce.com'), make_student(f'full{i}b@bounce.com'))
+        partial_room = AccommodationRoom.objects.create(
+            extra_item=extra_item, event=festival, type=AccomodationRoomType.MIXED,
+        )
+        partial_room.users.add(make_student('already-in-room@bounce.com'))
+        assert AccommodationRoom.objects.filter(extra_item=extra_item).count() == 4
+        AccommodationType.objects.filter(extra_item=extra_item).update(available_rooms=2)
+        extra_item.accommodation_type.refresh_from_db()
+        assert AccommodationRoom.objects.filter(extra_item=extra_item).count() >= extra_item.accommodation_type.available_rooms
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.MIXED,
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED, response.data
+        assert AccommodationRoom.objects.filter(extra_item=extra_item, event=festival).count() == 4
+        partial_room.refresh_from_db()
+        assert student_user in partial_room.users.all()
+
     def test_female_room_joins_existing_partially_occupied_room(self, student_client, student_user, world_data):
         location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
         m = make_membership(max_events=1)

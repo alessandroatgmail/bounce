@@ -210,3 +210,113 @@ class TestCancelContributionFullFlow:
 
         room.refresh_from_db()
         assert list(room.users.all()) == [student_b]
+
+    def test_cancelling_the_rooms_last_occupant_deletes_the_room(self, admin_client, world_data):
+        """Mirrors the scenario above but with a single student in a shared
+        ("mixed") room rather than two in a "friends" one: cancelling the
+        only occupant leaves the room with zero users, which is as useless
+        as the room never having existed — it must be deleted outright
+        (same as the existing occupants_per_room == 1 case already does),
+        not left behind still counting against available_rooms."""
+        location_resp = admin_client.post(
+            LOCATIONS_URL, make_location_payload(name="Hotel Airone"), format="json",
+        )
+        assert location_resp.status_code == http_status.HTTP_201_CREATED, location_resp.data
+        location_id = location_resp.data["id"]
+
+        event_type_resp = admin_client.post(
+            EVENT_TYPES_URL, make_event_type_payload(), format="json",
+        )
+        assert event_type_resp.status_code == http_status.HTTP_201_CREATED, event_type_resp.data
+        event_type_id = event_type_resp.data["id"]
+
+        room_resp = admin_client.post(
+            ROOMS_URL, {"name": "Main Hall", "capacity": 50, "location_id": location_id}, format="json",
+        )
+        assert room_resp.status_code == http_status.HTTP_201_CREATED, room_resp.data
+        room_id = room_resp.data["id"]
+
+        membership_resp = admin_client.post(
+            MEMBERSHIPS_URL, {"name": "Festival Plan", "max_events": 1}, format="json",
+        )
+        assert membership_resp.status_code == http_status.HTTP_201_CREATED, membership_resp.data
+        membership_id = membership_resp.data["id"]
+
+        now = timezone.now()
+        child_start = now + timedelta(hours=1)
+        child_resp = admin_client.post(
+            EVENTS_URL,
+            {
+                "name": "Lindy Hop Class", "event_type_id": event_type_id, "type": "members",
+                "room_id": room_id, "start_date": child_start.isoformat(),
+                "end_date": (child_start + timedelta(hours=1)).isoformat(),
+                "duration": 60, "capacity": 50,
+            },
+            format="json",
+        )
+        assert child_resp.status_code == http_status.HTTP_201_CREATED, child_resp.data
+        child_id = child_resp.data["id"]
+
+        festival_start = now - timedelta(days=1)
+        festival_resp = admin_client.post(
+            EVENTS_URL,
+            {
+                "name": "Summer Festival", "event_type_id": event_type_id, "type": "members",
+                "room_id": room_id, "start_date": festival_start.isoformat(),
+                "end_date": (festival_start + timedelta(days=10)).isoformat(),
+                "duration": 60, "capacity": 100,
+                "multi_events": True, "free": True,
+                "event_ids": [child_id],
+                "membership_ids": [membership_id],
+            },
+            format="json",
+        )
+        assert festival_resp.status_code == http_status.HTTP_201_CREATED, festival_resp.data
+        festival_id = festival_resp.data["id"]
+
+        accommodation_resp = admin_client.post(
+            ACCOMMODATION_TYPES_URL,
+            {
+                "extra_item": {
+                    "name": "Double Room", "name_it": "Doppia", "name_en": "Double", "value": 100,
+                },
+                "location_id": location_id, "occupants_per_room": 2, "available_rooms": 5,
+            },
+            format="json",
+        )
+        assert accommodation_resp.status_code == http_status.HTTP_201_CREATED, accommodation_resp.data
+        accommodation_extra_item_id = accommodation_resp.data["extra_item"]["id"]
+
+        attach_resp = admin_client.patch(
+            f"{EVENTS_URL}{festival_id}/",
+            {"available_extra_item_ids": [accommodation_extra_item_id]},
+            format="json",
+        )
+        assert attach_resp.status_code == http_status.HTTP_200_OK, attach_resp.data
+
+        student_a, client_a = make_student("student-a@bounce.com")
+
+        booking_a_resp = client_a.post(
+            BOOK_FREE_FESTIVAL_URL,
+            {
+                "membership_id": membership_id, "event_id": festival_id,
+                "event_ids": [
+                    {"event_id": child_id, "role_id": None, "partner_id": None},
+                ],
+                "accommodation": {
+                    "event_id": festival_id, "extra_item_id": accommodation_extra_item_id,
+                    "type": "mixed",
+                },
+            },
+            format="json",
+        )
+        assert booking_a_resp.status_code == http_status.HTTP_201_CREATED, booking_a_resp.data
+        contribution_a_id = booking_a_resp.data["id"]
+
+        room = AccommodationRoom.objects.get(extra_item_id=accommodation_extra_item_id, event_id=festival_id)
+        assert list(room.users.all()) == [student_a]
+
+        response = admin_client.post(CANCEL_URL.format(contribution_a_id))
+        assert response.status_code == http_status.HTTP_204_NO_CONTENT, response.data
+
+        assert not AccommodationRoom.objects.filter(id=room.id).exists()
