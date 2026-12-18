@@ -125,7 +125,7 @@ def _send_contribution_email(contribution: Contribution)->None:
             context=context,
         )
 
-def _notify_free_festival_partners(booker, partner_events: dict) -> None:
+def _notify_free_festival_partners(booker, festival, partner_events: dict) -> None:
     """One email per partner named across a free festival's event_ids,
     not one per event — same "one email however many events" rule as
     create_partner_contributions_for_user's activation hook. Keyed by
@@ -138,7 +138,11 @@ def _notify_free_festival_partners(booker, partner_events: dict) -> None:
     first_name personalizes the greeting; otherwise it's left blank.
     Value is a list of (event, partner_role) — partner_role being the
     role THIS partner was booked as for that event (may be None), so the
-    email can say what they'll be dancing, not just where."""
+    email can say what they'll be dancing, not just where.
+    festival_id/festival_name identify the parent festival these child
+    events belong to — a partner can be registered for more than one
+    free festival, so naming only the child class(es) doesn't tell them
+    apart."""
     from django.conf import settings
 
     User = get_user_model()
@@ -151,6 +155,8 @@ def _notify_free_festival_partners(booker, partner_events: dict) -> None:
             context={
                 'first_name': partner_user.first_name if partner_user else '',
                 'booker_name': booker_name,
+                'festival_id': festival.id,
+                'festival_name': festival.name,
                 'events': [
                     {'name': event.name, 'role': role.name if role else None}
                     for event, role in events
