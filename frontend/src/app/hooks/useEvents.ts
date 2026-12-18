@@ -84,6 +84,7 @@ export interface EventItem {
   multi_events: boolean;
   free: boolean;
   block_payment: boolean;
+  from_email: string;
   children_levels: { id: number; name: string; colors: Record<string, string> }[];
   already_booked: boolean;
   booked_by: string | null;
@@ -174,6 +175,7 @@ export interface EventPayload {
   multi_events?: boolean;
   free?: boolean;
   block_payment?: boolean;
+  from_email?: string;
   event_ids?: number[];
 }
 

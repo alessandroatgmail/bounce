@@ -1199,6 +1199,7 @@ function EventForm({ onSuccess, initialData }: { onSuccess: () => void; initialD
   const [warningThreshold, setWarningThreshold] = useState(initialData?.warning_threshold?.toString() ?? '5');
   const [extras, setExtras] = useState((initialData?.extras ?? 0).toString());
   const [blockPayment, setBlockPayment] = useState(initialData?.block_payment ?? false);
+  const [fromEmail, setFromEmail] = useState(initialData?.from_email ?? '');
   const [selectedRoles, setSelectedRoles] = useState<{ id: number; name: string }[]>(
     initialData?.accepted_roles ?? []
   );
@@ -1259,6 +1260,7 @@ function EventForm({ onSuccess, initialData }: { onSuccess: () => void; initialD
       membership_ids: selectedMemberships.map(m => m.id),
       available_extra_item_ids: selectedExtraItems.map(i => i.id),
       block_payment: blockPayment,
+      from_email: fromEmail,
     };
     try {
       if (isEdit) {
@@ -1397,6 +1399,18 @@ function EventForm({ onSuccess, initialData }: { onSuccess: () => void; initialD
               <Label htmlFor="warning_threshold">Warning threshold (spots)</Label>
               <Input id="warning_threshold" type="number" min={0} value={warningThreshold} onChange={e => setWarningThreshold(e.target.value)} placeholder="5" />
             </div>
+          </div>
+          <div className="space-y-2 mb-4">
+            <Label htmlFor="from_email">From email</Label>
+            <Input
+              id="from_email" type="email" value={fromEmail}
+              onChange={e => setFromEmail(e.target.value)}
+              placeholder="noreply@bounce.com"
+            />
+            <p className="text-xs text-gray-400">
+              Optional — overrides the default sender for every email this event triggers
+              (registration/cancellation/waiting-list/reminder notifications). Leave blank to use the default.
+            </p>
           </div>
           <MultiSearchSelect
             label="Accepted Roles"
