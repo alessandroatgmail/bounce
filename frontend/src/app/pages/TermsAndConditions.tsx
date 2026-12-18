@@ -1,275 +1,524 @@
 export function TermsAndConditions() {
   return (
     <div className="container mx-auto px-4 py-12 max-w-3xl">
-      <h1 className="text-3xl font-bold text-[#2b2b2b] mb-8">Termini e Condizioni</h1>
+      <h1 className="text-3xl font-bold text-[#2b2b2b] mb-2">Bounce Swing Festival 2027</h1>
+      <h2 className="text-xl font-semibold text-[#2b2b2b] mb-1">Termini e Condizioni</h2>
+      <p className="text-xs text-gray-500 mb-8">Ultimo aggiornamento: 18 dicembre 2026</p>
 
       <section className="space-y-4 text-sm text-gray-700 leading-relaxed">
-        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">CANCELLAZIONE</h2>
         <p>
-          In caso di cancellazione per disastri naturali, rivolte, sommosse, scioperi, e qualsiasi causa
-          non riconducibile agli organizzatori, non è previsto alcun rimborso. Non è altresì previsto un
-          rimborso per variazioni del programma dell'evento, in caso di modifiche dei voli degli
-          insegnanti, o in caso di loro malattia inaspettata /lesioni o per tutte le altre possibili
-          ragioni non dipendenti dalla nostra volontà.
-        </p>
-        <p>In ogni caso, non esitare a contattarci! Saremo lieti di aiutarti nel tentativo di rivendere il biglietto.</p>
-
-        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">ASSUNZIONE DI RESPONSABILITA'</h2>
-        <p>
-          L'assicurazione è responsabilità dei partecipanti. L'associazione non è responsabili per
-          nessuna lesione che potete procurarvi durante l'evento. Ognuno degli spazi ospitanti ha la sua
-          politica di sicurezza.
-        </p>
-        <p>
-          Inviando la tua richiesta di iscrizione dichiari di essere in buona salute e di essere in
-          possesso di certificato medico comprovante la mia idoneità all'attività sportiva non agonista
-          consapevole delle sanzioni penali previste, nel caso di dichiarazioni non veritiere e falsità
-          negli atti, ai sensi dell'art.76 del D.P.R. 445/00 e dall'art.489 C.P. (Norme penali - 1.
-          Chiunque rilascia dichiarazioni mendaci, forma atti falsi o ne fa uso nei casi previsti dal
-          presente testo unico e punito ai sensi del codice penale e delle leggi speciali in materia.)
+          I presenti Termini e Condizioni regolano l'iscrizione e la partecipazione al Bounce Swing
+          Festival 2027 (Chioggia – Sottomarina, 30 aprile – 2 maggio 2027), organizzato da Bounce Swing
+          Lovers ASD. L'invio della domanda di iscrizione comporta l'accettazione integrale e
+          incondizionata dei presenti Termini. Il testo italiano è l'unico vincolante; la traduzione
+          inglese che segue è fornita per sola cortesia.
         </p>
 
-        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">PRIVACY</h2>
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 1 — Organizzatore, oggetto e accettazione</h2>
         <p>
-          Inviando la tua richiesta di iscrizione e ai sensi degli artt. 10 e 320 cod.civ. e degli artt.
-          96 e 97 legge 22.4.1941, n. 633, Legge sul diritto d'autore, ci autorizzi alla pubblicazione e/o
-          diffusione in qualsiasi forma delle immagini in cui potresti essere presente, sul sito
-          internet, su carta stampata e/o su qualsiasi altro mezzo di diffusione ai fini pubblicitari del
-          corso, nonché alla conservazione delle foto stesse negli archivi informatici dell'associazione.
+          1.1 Il Bounce Swing Festival 2027 (di seguito l'« Evento ») è organizzato da Bounce Swing Lovers
+          ASD (di seguito l'« Associazione » o l'« Organizzatore »), con sede in via Camillo Aita 5bis,
+          35133 Padova (PD), C.F. 05068450286, e-mail info@bounceswinglovers.com.
         </p>
         <p>
-          Ai sensi dell'articolo 13 del G.D.P.R., consenti al trattamento dei dati personali come di
-          seguito descritto:
+          1.2 L'Evento si svolge a Chioggia – Sottomarina (VE) dal 30 aprile al 2 maggio 2027. Il
+          programma, i luoghi, gli orari, le tipologie di pass e le quote sono indicati nella pagina di
+          iscrizione dell'Evento, che costituisce parte integrante dei presenti Termini.
         </p>
-        <ol className="list-decimal pl-5 space-y-3">
-          <li>
-            I dati personali (cognome, nome, luogo e data di nascita, residenza, e-mail, telefono,
-            certificato medico - in seguito, "dati personali" o anche "dati"), da Lei forniti nel Suo
-            legittimo interesse verranno utilizzati per le finalità istituzionali dell'Associazione
-            quali: inserimento nel libro dei soci e/o dei tesserati, corrispondenza e rintracciabilità
-            dei soci e volontari, convocazione alle assemblee, pagamento della quota associativa ed
-            eventuali contributi associativi, adempimento degli obblighi di legge ed assicurativi,
-            campagne di informazione e sensibilizzazione.
-          </li>
-          <li>
-            Base giuridica di tale operazione sono l'art. 36 c.c., la normativa fiscale relativa agli
-            enti non commerciali, in particolare l'art. 148 del T.U.I.R. l'art. 4 del D.P.R. 633/72 e
-            l'art. 90 della Legge 289/2002, nonché le norme del CONI e Federali relative al tesseramento e
-            alla partecipazione alle attività organizzate da tali enti o con la loro partecipazione.
-          </li>
-          <li>
-            I legittimi interessi del titolare del trattamento perseguiti con tale attività sono una
-            chiara e corretta applicazione delle disposizioni statutarie sull'ordinamento interno e
-            l'amministrazione dell'associazione, la possibilità di usufruire delle agevolazioni fiscali
-            spettanti all'associazione, la possibilità di partecipare alle attività organizzate dagli
-            enti citati al precedente punto 1.
-          </li>
-          <li>
-            Il trattamento sarà effettuato con le seguenti modalità: su schede manuali, realizzate anche
-            con l'ausilio di mezzi elettronici, conservate in luoghi chiusi, la cui chiave è detenuta dal
-            Presidente e dagli incaricati dell'amministrazione, ovvero in maniera informatizzata, su un
-            PC posto presso la sede dell'Associazione che è attrezzato adeguatamente contro i rischi
-            informatici (firewall, antivirus, backup periodico dei dati); autorizzati ad accedere a tali
-            dati sono il presidente e gli incaricati dell'amministrazione. Ai sensi dell'art. 4 n. 2 del
-            G.D.P.R, il trattamento dei dati personali potrà consistere nella raccolta, registrazione,
-            organizzazione, consultazione, elaborazione, modificazione, selezione, estrazione,
-            raffronto, utilizzo, interconnessione, blocco, comunicazione, cancellazione e distruzione dei
-            dati.
-          </li>
-          <li>
-            I dati personali saranno conservati per tutto il tempo indispensabile una corretta tenuta del
-            libro dei soci e/o per procedere alle formalità richieste dalle Federazioni Sportive e/o gli
-            Enti di Promozione Sportiva cui siamo affiliati: tale termine è determinato dal codice
-            civile, dalla normativa fiscale e dalle norme e regolamenti del CONI e delle Federazioni
-            Sportive e/o gli Enti di Promozione Sportiva cui siamo affiliati. La verifica sulla
-            obsolescenza dei dati oggetto di trattamento rispetto alle finalità per le quali sono stati
-            raccolti e trattati viene effettuata periodicamente. Al momento della cessazione del rapporto
-            associativo, i dati non saranno più trattati e saranno conservati nel libro soci e nella
-            domanda di ammissione custoditi dall'Associazione.
-          </li>
-          <li>
-            Il conferimento dei dati è obbligatorio per il raggiungimento delle finalità dello statuto
-            dell'Associazione/Società ed è quindi indispensabile per l'accoglimento della sua domanda di
-            ammissione a socio e/o per il tesseramento presso i soggetti indicati al punto precedente;
-            l'eventuale rifiuto a fornirli comporta l'impossibilità di accogliere la Sua domanda di
-            iscrizione e/o tesseramento, non essendo in tale ipotesi possibile instaurare l'indicato
-            rapporto associativo e/o di tesseramento presso gli enti cui l'Associazione è affiliata.
-          </li>
-          <li>
-            I dati anagrafici potranno essere comunicati esclusivamente alla Federazione Sportiva ovvero
-            agli Enti di Promozione Sportiva cui siamo affiliati, al CONI, alla Compagnia Assicuratrice
-            dell'ENTE o Federazione a cui siamo affiliati; tutti i dati non saranno comunicati ad altri
-            soggetti, né saranno oggetto di diffusione.
-          </li>
-          <li>
-            Il trattamento non riguarderà dati personali rientranti nel novero dei dati "sensibili",
-            vale a dire "i dati personali idonei a rivelare l'origine razziale ed etnica, le convinzioni
-            religiose, filosofiche o di altro genere, le opinioni politiche, l'adesione a partiti,
-            sindacati, associazioni od organizzazioni a carattere religioso, filosofico, politico o
-            sindacale, nonché i dati personali idonei a rivelare lo stato di salute e la vita sessuale".
-            I dati sanitari sono conservati a cura del medico sociale che provvede in proprio al loro
-            trattamento.
-          </li>
-          <li>
-            Il titolare del trattamento è la Bounce Swing Lovers ASD con sede in Padova, contattabile
-            all'indirizzo mail info@bounceswinglovers.com
-          </li>
-          <li>
-            Il responsabile del trattamento è Ballarin Gloria, Presidente dell'Associazione, contattabile
-            all'indirizzo mail info@bounceswiglovers.com.
-          </li>
-          <li>
-            In ogni momento Lei potrà esercitare i Suoi diritti di conoscere i dati che La riguardano,
-            sapere come sono stati acquisiti, verificare se sono esatti, completi, aggiornati e ben
-            custoditi, di ricevere i dati in un formato strutturato, di uso comune e leggibile da
-            dispositivo automatico, di revocare il consenso eventualmente prestato relativamente al
-            trattamento dei Suoi dati in qualsiasi momento ed opporsi in tutto od in parte, all'utilizzo
-            degli stessi come sanciti dagli artt. da 15 a 20 del G.D.P.R. Tali diritti possono essere
-            esercitati attraverso specifica istanza da indirizzare tramite raccomandata – o PEC - al
-            Titolare del trattamento.
-          </li>
-          <li>
-            Lei ha in diritto di revocare il consenso in qualsiasi momento senza pregiudicare la liceità
-            del trattamento basata sul consenso prestato prima della revoca. Tale diritto potrà essere
-            esercitato inviando la revoca del consenso all'indirizzo e-mail indicato nel precedente punto
-            10.
-          </li>
-          <li>
-            Lei ha il diritto di proporre reclamo al Garante per la protezione dei dati personali ovvero
-            a alla diversa autorità di controllo che dovesse essere istituita dal Decreto previsto della
-            Legge Comunitaria n. 163/2017
-          </li>
-          <li>
-            Non esiste alcun processo decisionale automatizzato, né alcuna attività di profilazione di
-            cui all'articolo 22, paragrafi 1 e 4 del G.D.P.R.
-          </li>
-        </ol>
+        <p>
+          1.3 I presenti Termini e Condizioni disciplinano l'iscrizione e la partecipazione all'Evento.
+          L'invio della domanda di iscrizione comporta la presa visione e l'accettazione integrale e
+          incondizionata dei presenti Termini; chi non intenda accettarli non può iscriversi né
+          partecipare.
+        </p>
+        <p>
+          1.4 In caso di difformità tra la versione italiana e la traduzione inglese, prevale in ogni caso
+          la versione italiana.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 2 — Iscrizione, tesseramento, requisiti di salute e minori</h2>
+        <p>
+          2.1 Tesseramento. La partecipazione all'Evento è riservata ai soci/tesserati dell'Associazione.
+          L'accettazione dei presenti Termini e Condizioni in sede di iscrizione vale già come richiesta di
+          tesseramento all'Associazione; il relativo modulo verrà compilato e sottoscritto direttamente al
+          check-in, all'arrivo all'Evento.
+        </p>
+        <p>
+          2.2 Requisiti di salute. Inviando la domanda di iscrizione e accettando i presenti Termini e
+          Condizioni, il partecipante dichiara di essere in buona salute e in possesso dei requisiti di
+          idoneità all'attività sportiva di tipo non agonistico, consapevole delle sanzioni penali previste
+          dall'art. 76 del D.P.R. 445/2000 in caso di dichiarazioni mendaci.
+        </p>
+        <p>
+          2.3 Perfezionamento e pagamento. L'iscrizione si considera perfezionata solo a seguito del
+          pagamento della quota secondo le modalità e le tempistiche indicate nella pagina di iscrizione.
+          Il mancato pagamento entro i termini comporta la decadenza dall'iscrizione e la liberazione del
+          posto.
+        </p>
+        <p>
+          2.4 Minori. I minori di 18 anni sono ammessi esclusivamente se accompagnati, per l'intera durata
+          dell'Evento, da un adulto responsabile. La domanda di iscrizione e l'accettazione dei presenti
+          Termini devono essere sottoscritte da chi esercita la responsabilità genitoriale, che risponde
+          del minore e ne autorizza la partecipazione.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 3 — Alloggio prenotato tramite l'Associazione</h2>
+        <p>
+          3.1 L'Associazione offre ai partecipanti la possibilità, del tutto facoltativa, di prenotare il
+          soggiorno presso il B&amp;B Hotel Chioggia Airone, Viale Lungomare Adriatico 50, 30015
+          Sottomarina di Chioggia (VE), struttura convenzionata per l'Evento. In tal caso la quota alloggio
+          viene versata all'Associazione, che provvede a trasmettere alla struttura le prenotazioni dei
+          partecipanti e a corrispondere alla stessa il relativo importo.
+        </p>
+        <p>
+          3.2 Il servizio ricettivo — pernottamento, ristorazione, servizi e sicurezza della struttura — è
+          erogato in via diretta ed esclusiva dal B&amp;B Hotel Chioggia Airone, secondo le proprie
+          condizioni generali di vendita, il proprio regolamento interno e le proprie politiche di
+          cancellazione, consultabili sul sito della struttura (
+          <a
+            href="https://www.hotel-bb.com/it/hotel/chioggia-airone"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 underline"
+          >
+            hotel-bb.com/it/hotel/chioggia-airone
+          </a>
+          ). Con la richiesta di alloggio il partecipante dichiara di averne preso visione e di
+          accettarle.
+        </p>
+        <p>
+          3.3 L'Associazione agisce come mero tramite organizzativo per la messa a disposizione dei posti
+          letto riservati ai partecipanti e non assume alcuna responsabilità in ordine al servizio
+          alberghiero: a titolo esemplificativo e non esaustivo, non risponde della disponibilità,
+          qualità, idoneità o sicurezza della struttura e dei suoi spazi, di eventuali overbooking,
+          disservizi, variazioni o indisponibilità delle camere, né di danni, furti, smarrimenti o
+          infortuni occorsi presso la struttura, che restano di esclusiva competenza di quest'ultima.
+        </p>
+        <p>
+          3.4 Orari di check-in e check-out, eventuale deposito cauzionale, imposta di soggiorno e ogni
+          altra regola della struttura seguono le policy del B&amp;B Hotel Chioggia Airone e sono a carico
+          del partecipante secondo quanto previsto dalla struttura stessa.
+        </p>
+        <p>3.5 Qualsiasi reclamo, richiesta o controversia relativa al soggiorno dovrà essere rivolta direttamente alla struttura ricettiva.</p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 4 — Cancellazioni, rimborsi e modifiche al programma</h2>
+        <p>
+          4.1 Rinuncia del partecipante. Le quote versate (iscrizione, pass e alloggio) non sono
+          rimborsabili in caso di rinuncia o impossibilità di partecipare del partecipante, per qualsiasi
+          motivo — inclusi, a titolo esemplificativo, cancellazione o ritardo di voli o treni, malattia o
+          infortunio improvvisi, impedimenti personali o lavorativi. In caso di impossibilità a partecipare
+          è possibile cedere il proprio pass secondo quanto previsto all'Art. 5; l'Associazione resta
+          comunque a disposizione per aiutare il partecipante nel tentativo di cedere il posto.
+        </p>
+        <p>
+          4.2 Cause di forza maggiore. Non è previsto alcun rimborso in caso di cancellazione, sospensione
+          o modifica dell'Evento dovuta a cause non imputabili all'Organizzatore, quali, a titolo
+          esemplificativo, calamità naturali, pandemie o emergenze sanitarie, provvedimenti dell'autorità,
+          scioperi, sommosse, guerre e ogni altro evento di forza maggiore.
+        </p>
+        <p>
+          4.3 Modifiche al programma. Non è previsto alcun rimborso per variazioni del programma
+          dell'Evento, ivi comprese modifiche di orari, sedi o attività, cambi o indisponibilità degli
+          insegnanti (per variazioni di viaggio, malattia, infortunio o altra causa) e ogni altra
+          circostanza non dipendente dalla volontà dell'Organizzatore. L'Organizzatore si impegna in ogni
+          caso a garantire un programma di valore e qualità complessivamente equivalenti a quelli
+          annunciati.
+        </p>
+        <p>
+          4.4 Alloggio. La quota alloggio versata all'Associazione non è rimborsabile; in caso di rinuncia
+          il posto in struttura potrà essere ceduto unicamente alle condizioni di cui all'Art. 5.5.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 5 — Cessione del pass e dell'alloggio</h2>
+        <p>
+          5.1 Il partecipante impossibilitato a partecipare può cedere il proprio pass a un altro
+          ballerino, dandone comunicazione scritta all'Associazione all'indirizzo
+          info@bounceswinglovers.com entro 15 giorni prima dell'inizio dell'Evento.
+        </p>
+        <p>5.2 La comunicazione deve indicare il tipo di pass ceduto e nome, cognome ed e-mail del cessionario.</p>
+        <p>
+          5.3 Il cessionario deve avere lo stesso ruolo del cedente e, se il pass include i corsi, lo
+          stesso livello, per non alterare l'equilibrio delle classi.
+        </p>
+        <p>
+          5.4 La cessione ha effetto solo previa conferma dell'Associazione. Gli accordi economici
+          relativi alla cessione intercorrono direttamente tra cedente e cessionario; l'Associazione non
+          vi prende parte e non effettua rimborsi.
+        </p>
+        <p>
+          5.5 Alloggio. Se il pass include l'alloggio in pacchetto, la cessione del posto letto è possibile
+          unicamente qualora il cessionario possa occupare il medesimo posto nella stessa sistemazione,
+          ossia: (a) stessa tipologia di camera (doppia, tripla o quadrupla) e (b) compatibilità con la
+          composizione della camera (sole donne, soli uomini o camera mista). In mancanza di tali
+          condizioni la quota alloggio non è cedibile né rimborsabile.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 6 — Responsabilità, sicurezza e assicurazione</h2>
+        <p>
+          6.1 La partecipazione alle attività dell'Evento avviene sotto la responsabilità del
+          partecipante, che dichiara di essere in buona salute e idoneo all'attività sportiva non
+          agonistica (Art. 2.2) e si impegna a tenere una condotta prudente, adeguata alle proprie
+          condizioni fisiche e nel rispetto delle regole di sicurezza di ciascuna sede.
+        </p>
+        <p>
+          6.2 L'Associazione non risponde di infortuni, danni alla salute, danni a cose, furti o
+          smarrimenti di oggetti personali occorsi ai partecipanti prima, durante o dopo l'Evento e nelle
+          diverse sedi utilizzate. Ciascuna sede ospitante applica la propria politica di sicurezza, che i
+          partecipanti sono tenuti a rispettare.
+        </p>
+        <p>
+          6.3 La copertura assicurativa è a carico e sotto la responsabilità dei partecipanti.
+          L'Associazione invita ciascun partecipante a dotarsi di idonea copertura assicurativa per
+          infortuni e responsabilità civile.
+        </p>
+        <p>6.4 Il partecipante risponde dei danni cagionati a persone, a cose o alle sedi dell'Evento per fatto proprio.</p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 7 — Codice di condotta e safer space</h2>
+        <p>
+          7.1 L'Evento vuole essere uno spazio sicuro, accogliente e rispettoso per tutte le persone. Ogni
+          partecipante si impegna a tenere un comportamento rispettoso verso gli altri partecipanti, gli
+          insegnanti, lo staff e il personale delle sedi.
+        </p>
+        <p>
+          7.2 Non sono in alcun modo tollerati comportamenti violenti, intimidatori, molesti — incluse le
+          molestie sessuali — né condotte sessiste, razziste, discriminatorie o comunque lesive della
+          dignità altrui. Il consenso dell'altra persona è sempre necessario nel ballo e nel contatto
+          fisico.
+        </p>
+        <p>
+          7.3 Chi subisce o assiste a comportamenti inappropriati è invitato a segnalarlo ai referenti
+          dell'Organizzazione, identificabili durante l'Evento.
+        </p>
+        <p>
+          7.4 L'Organizzazione si riserva il diritto di adottare le misure necessarie, fino
+          all'allontanamento immediato dall'Evento, senza diritto ad alcun rimborso, nei confronti di chi
+          violi il presente codice di condotta o metta a rischio la sicurezza o il benessere delle altre
+          persone.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 8 — Immagini, foto e video</h2>
+        <p>
+          8.1 Durante l'Evento verranno realizzate fotografie e riprese video a fini di documentazione e
+          promozione. Inviando la domanda di iscrizione, e ai sensi degli artt. 10 e 320 c.c. e degli artt.
+          96 e 97 della Legge 22 aprile 1941, n. 633, il partecipante autorizza l'Associazione alla ripresa,
+          pubblicazione e diffusione, in qualsiasi forma e su qualsiasi mezzo (sito internet, social media,
+          materiale cartaceo e ogni altro mezzo di diffusione), delle immagini e dei video in cui possa
+          comparire, a fini promozionali dell'Evento e delle attività dell'Associazione, nonché alla loro
+          conservazione negli archivi dell'Associazione.
+        </p>
+        <p>
+          8.2 L'autorizzazione è concessa a titolo gratuito e non comporta alcun corrispettivo. Resta fermo
+          il diritto del partecipante di richiedere in qualsiasi momento, scrivendo a
+          info@bounceswinglovers.com, la rimozione di immagini a lui riferibili, nei limiti di quanto
+          tecnicamente possibile.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 9 — Trattamento dei dati personali (GDPR)</h2>
+        <p>Ai sensi dell'art. 13 del Regolamento UE 2016/679 (GDPR), si informa il partecipante di quanto segue.</p>
+        <p>
+          9.1 Titolare del trattamento. Bounce Swing Lovers ASD, via Camillo Aita 5bis, 35133 Padova (PD),
+          C.F. 05068450286, e-mail info@bounceswinglovers.com. Responsabile del trattamento è la Presidente
+          dell'Associazione, Gloria Ballarin, contattabile al medesimo indirizzo.
+        </p>
+        <p>
+          9.2 Dati trattati. Dati anagrafici e di contatto (nome, cognome, luogo e data di nascita,
+          residenza, e-mail, telefono) e gli ulteriori dati forniti in sede di iscrizione e tesseramento.
+        </p>
+        <p>
+          9.3 Finalità e base giuridica. I dati sono trattati per la gestione dell'iscrizione, del
+          tesseramento e della partecipazione all'Evento, per gli adempimenti amministrativi, fiscali,
+          assicurativi e di legge, per le comunicazioni relative all'Evento e per le finalità istituzionali
+          dell'Associazione. La base giuridica è costituita dall'esecuzione del rapporto associativo e di
+          partecipazione, dagli obblighi di legge e dal legittimo interesse dell'Associazione, nonché dalle
+          norme in materia di enti non commerciali e di tesseramento sportivo.
+        </p>
+        <p>9.4 Modalità. Il trattamento avviene con strumenti cartacei e informatici, adeguatamente protetti, a cura del Titolare e degli incaricati autorizzati.</p>
+        <p>
+          9.5 Comunicazione e diffusione. I dati anagrafici potranno essere comunicati esclusivamente agli
+          enti di affiliazione sportiva (Federazione / Ente di Promozione Sportiva), al CONI e alla
+          compagnia assicuratrice dell'ente o federazione di affiliazione. I dati non saranno diffusi né
+          comunicati ad altri soggetti, salvo quanto necessario all'adempimento di obblighi di legge. Fa
+          eccezione il trattamento delle immagini di cui all'Art. 8, soggetto a specifica autorizzazione.
+        </p>
+        <p>
+          9.6 Conservazione. I dati sono conservati per il tempo necessario alle finalità indicate e agli
+          obblighi di legge, fiscali e sportivi; al termine del rapporto associativo sono conservati nei
+          limiti previsti dalla normativa.
+        </p>
+        <p>
+          9.7 Diritti dell'interessato. Il partecipante può in ogni momento esercitare i diritti previsti
+          dagli artt. 15-22 del GDPR (accesso, rettifica, cancellazione, limitazione, portabilità,
+          opposizione) e revocare il consenso eventualmente prestato, senza pregiudizio per la liceità del
+          trattamento precedente, scrivendo a info@bounceswinglovers.com. Ha inoltre diritto di proporre
+          reclamo al Garante per la protezione dei dati personali.
+        </p>
+        <p>
+          9.8 Il conferimento dei dati è necessario per l'iscrizione e il tesseramento: il rifiuto comporta
+          l'impossibilità di dar corso alla partecipazione. Non sono previsti processi decisionali
+          automatizzati né attività di profilazione ai sensi dell'art. 22 del GDPR.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 10 — Legge applicabile, foro e contatti</h2>
+        <p>10.1 I presenti Termini e Condizioni sono regolati dalla legge italiana.</p>
+        <p>
+          10.2 Per ogni controversia relativa alla loro interpretazione o esecuzione è competente il Foro
+          di Padova, salve le norme inderogabili a tutela del consumatore.
+        </p>
+        <p>10.3 Per qualsiasi informazione o richiesta: Bounce Swing Lovers ASD — info@bounceswinglovers.com.</p>
       </section>
 
       <hr className="my-10 border-gray-200" />
 
-      <h1 className="text-3xl font-bold text-[#2b2b2b] mb-8">Terms and Conditions</h1>
+      <h1 className="text-3xl font-bold text-[#2b2b2b] mb-2">Bounce Swing Festival 2027</h1>
+      <h2 className="text-xl font-semibold text-[#2b2b2b] mb-1">Terms and Conditions</h2>
+      <p className="text-xs text-gray-500 mb-8">Last updated: 18 December 2026</p>
 
       <section className="space-y-4 text-sm text-gray-700 leading-relaxed">
-        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">CANCELLATION POLICY</h2>
         <p>
-          In case of cancellation of the classes due to natural disasters, riots, strike of the airlines
-          and/or civil aviation authority, no refund will be made to the participants whatsoever. There
-          is also no refund due to variations of the event schedule, changes in the flight of teachers,
-          in case of unexpected illness or injury, or for any other possible reasons not dependent on our
-          will.
+          These Terms and Conditions govern registration and participation in the Bounce Swing Festival
+          2027 (Chioggia – Sottomarina, Italy, 30 April – 2 May 2027), organised by Bounce Swing Lovers
+          ASD. Submitting the registration form implies full and unconditional acceptance of these Terms.
+          This English text is a courtesy translation: only the Italian version above is legally binding.
         </p>
 
-        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">TAKING RESPONSABILITY</h2>
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 1 — Organiser, scope and acceptance</h2>
         <p>
-          Insurance is the responsibility of the participants. The association is not liable for any
-          injuries that you may obtain during the event. Each host space has its own security policy.
+          1.1 The Bounce Swing Festival 2027 (the « Event ») is organised by Bounce Swing Lovers ASD (the
+          « Association » or « Organiser »), registered office at via Camillo Aita 5bis, 35133 Padova (PD),
+          Italy, tax code 05068450286, e-mail info@bounceswinglovers.com.
         </p>
         <p>
-          By submitting your application you declare to be in good health and to have a medical
-          certificate proving your fitness for non-agonistic sports activity aware of the penalties
-          provided for, in the case of untruthful statements and falsity in the acts, pursuant to 'Art.76
-          of the DPR 445/00 and art. 489 C.P. (Penal Code - 1. Anyone who makes false declarations, forms
-          false acts or makes use of them in the cases provided for by this unique text and is punished
-          under the Criminal Code and special laws in this matter.)
+          1.2 The Event takes place in Chioggia – Sottomarina (VE), Italy, from 30 April to 2 May 2027. The
+          programme, venues, schedule, pass types and fees are set out on the Event's registration page,
+          which forms an integral part of these Terms.
+        </p>
+        <p>
+          1.3 These Terms and Conditions govern registration and participation in the Event. Submitting the
+          registration form implies that the participant has read and fully and unconditionally accepts
+          these Terms; those who do not accept them may not register or take part.
+        </p>
+        <p>1.4 In the event of any discrepancy between the Italian version and this English translation, the Italian version shall prevail.</p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 2 — Registration, membership, health and minors</h2>
+        <p>
+          2.1 Membership. Participation is reserved to members of the Association. Acceptance of these
+          Terms and Conditions upon registration already constitutes the application for membership of the
+          Association; the relevant form will be completed and signed directly at check-in, on arrival at
+          the Event.
+        </p>
+        <p>
+          2.2 Health requirements. By submitting the registration form and accepting these Terms and
+          Conditions, the participant declares that they are in good health and fit for non-competitive
+          sporting activity, aware of the criminal penalties provided by art. 76 of Italian Presidential
+          Decree 445/2000 for false declarations.
+        </p>
+        <p>
+          2.3 Completion and payment. Registration is finalised only upon payment of the fee according to
+          the terms and deadlines indicated on the registration page. Failure to pay within the deadline
+          results in forfeiture of the registration and release of the place.
+        </p>
+        <p>
+          2.4 Minors. Persons under 18 are admitted only if accompanied, for the entire duration of the
+          Event, by a responsible adult. The registration form and acceptance of these Terms must be
+          signed by the person exercising parental responsibility, who is responsible for the minor and
+          authorises their participation.
         </p>
 
-        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">PRIVACY</h2>
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 3 — Accommodation booked through the Association</h2>
         <p>
-          By sending your request to join the classes and in accordance with articles. 10 and 320 of the
-          Civil Code. and Articles. 96 and 97 of Law 22.4.1941, n. 633, Law on copyright, authorizing us
-          to the publication and / or dissemination in any form of the festival in which images may be
-          present, on the website, print and / or any other means of communication for the purpose of
-          advertising classes, as well as the conservation of the photos in the computer files of the
-          association.
+          3.1 The Association offers participants the entirely optional possibility of booking their stay
+          at the B&amp;B Hotel Chioggia Airone, Viale Lungomare Adriatico 50, 30015 Sottomarina di Chioggia
+          (VE), the Event's partner hotel. In such case the accommodation fee is paid to the Association,
+          which forwards participants' bookings to the hotel and pays the relevant amount to it.
         </p>
-        <p>Also you authorize the use of your contacts to receive our communications.</p>
         <p>
-          Pursuant to Article 13 of the DPE.P.R., you consent to the processing of personal data as
-          described below:
+          3.2 The accommodation service — lodging, catering, facilities and the hotel's own safety — is
+          provided directly and exclusively by the B&amp;B Hotel Chioggia Airone, under its own general
+          sales conditions, internal rules and cancellation policies, available on the hotel's website (
+          <a
+            href="https://www.hotel-bb.com/en/hotel/chioggia-airone"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 underline"
+          >
+            hotel-bb.com/en/hotel/chioggia-airone
+          </a>
+          ). By requesting accommodation the participant confirms that they have read and accept them.
         </p>
-        <ol className="list-decimal pl-5 space-y-3">
-          <li>
-            Personal data (surname, first name, place and date of birth, residence, e-mail, telephone,
-            medical certificate - later, "personal data" or even "data"), provided by you in your
-            legitimate interest will be used for the institutional purposes of the Association such as:
-            inclusion in the register of members and / or members, correspondence and traceability of
-            members and volunteers, convocation of meetings, payment of membership fees and possible
-            membership fees, fulfillment of legal and insurance obligations, campaigns information and
-            awareness.
-          </li>
-          <li>
-            The legal basis for this operation is art. 36 c.c., the tax legislation relating to
-            non-commercial entities, in particular art. 148 of the T.U.I.R. Article. 4 of the D.P.R.
-            633/72 and the art. 90 of Law 289/2002, as well as the CONI and Federal regulations concerning
-            membership and participation in the activities organized by these bodies or with their
-            participation.
-          </li>
-          <li>
-            The legitimate interests of the data controller pursued with this activity are a clear and
-            correct application of the statutory provisions on the internal organization and
-            administration of the association, the possibility of using the tax benefits due to the
-            association, the possibility to participate activities organized by the entities mentioned in
-            point 1 above.
-          </li>
-          <li>
-            The treatment will be carried out in the following ways: on manual cards, also realized with
-            the help of electronic means, stored in enclosed places, whose key is held by the President
-            and by the persons in charge of the administration, or in an electronic way, on a PC placed at
-            the headquarters of the Association that is adequately equipped against IT risks (firewall,
-            antivirus, periodic data backup); authorized to access such data are the president and the
-            persons in charge of the administration. Pursuant to art. 4 n. 2 of the G.D.P.R, the
-            processing of personal data may consist in the collection, registration, organization,
-            consultation, processing, modification, selection, extraction, comparison, use,
-            interconnection, blocking, communication, cancellation and destruction of data.
-          </li>
-          <li>
-            Personal data will be kept for as long as necessary a proper holding of the register of
-            members and / or to proceed to the formalities required by the Sports Federations and / or
-            Sports Promotion Organizations to which we are affiliated: this term is determined by the
-            Civil Code, from the fiscal legislation and the rules and regulations of the CONI and the
-            Sport Federations and / or the Sports Promotion Organizations to which we are affiliated. The
-            verification of the obsolescence of the data being processed with respect to the purposes for
-            which they were collected and processed is carried out periodically. At the time of
-            termination of the association relationship, the data will no longer be processed and will be
-            kept in the register of members and in the application for admission held by the Association.
-          </li>
-          <li>
-            The provision of data is mandatory for achieving the purposes of the Statute of the
-            Association / Company and is therefore essential for the acceptance of your application for
-            membership and / or membership of the persons indicated in the previous point; any refusal to
-            supply them implies the impossibility of accepting your application for registration and / or
-            membership, as it is not possible to establish the indicated association and / or membership
-            relationship with the entities to which the Association is affiliated.
-          </li>
-          <li>
-            The personal data may be communicated exclusively to the Sports Federation or to the Sports
-            Promotion Organizations to which we are affiliated, to the CONI, to the Insurance Company of
-            the Authority or the Federation to which we are affiliated; all data will not be disclosed to
-            other subjects, nor will it be disseminated.
-          </li>
-          <li>
-            The processing will not involve personal data that fall under the category of "sensitive"
-            data, that is "personal data suitable for revealing racial and ethnic origin, religious,
-            philosophical or other beliefs, political opinions, adherence to parties, trade unions,
-            associations or organizations of a religious, philosophical, political or trade union nature,
-            as well as personal data capable of revealing the state of health and sexual life ". The
-            health data are kept by the social doctor who provides for their treatment.
-          </li>
-          <li>
-            The data controller is Bounce Swing Lovers ASD based in Padua, contacted at
-            info@bounceswinglovers.com
-          </li>
-          <li>
-            The controller is Ballarin Gloria, President of the Association, contacted at the email
-            address info@bounceswiglovers.com.
-          </li>
-          <li>
-            At any time you can exercise your rights to know the data concerning you, know how they were
-            acquired, check if they are accurate, complete, up-to-date and well kept, to receive the data
-            in a format.
-          </li>
-        </ol>
+        <p>
+          3.3 The Association acts solely as an organisational intermediary making the reserved rooms
+          available to participants and assumes no liability for the accommodation service: by way of
+          example and without limitation, it is not liable for the hotel's availability, quality,
+          suitability or safety, for any overbooking, disservice, change or unavailability of rooms, nor
+          for any damage, theft, loss or injury occurring at the hotel, all of which remain the hotel's
+          exclusive responsibility.
+        </p>
+        <p>
+          3.4 Check-in and check-out times, any security deposit, tourist tax and all other hotel rules
+          follow the policies of the B&amp;B Hotel Chioggia Airone and are borne by the participant as
+          required by the hotel.
+        </p>
+        <p>3.5 Any complaint, request or dispute concerning the stay must be addressed directly to the hotel.</p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 4 — Cancellations, refunds and programme changes</h2>
+        <p>
+          4.1 Participant withdrawal. Fees paid (registration, pass and accommodation) are non-refundable
+          if the participant withdraws or is unable to attend for any reason — including, by way of
+          example, cancelled or delayed flights or trains, sudden illness or injury, personal or work
+          impediments. If unable to attend, the participant may transfer their pass as provided in Art. 5;
+          the Association remains available to help the participant try to pass on their place.
+        </p>
+        <p>
+          4.2 Force majeure. No refund is due if the Event is cancelled, suspended or modified for reasons
+          beyond the Organiser's control, such as, by way of example, natural disasters, pandemics or
+          health emergencies, measures by the authorities, strikes, riots, war and any other force majeure
+          event.
+        </p>
+        <p>
+          4.3 Programme changes. No refund is due for changes to the Event's programme, including changes
+          of schedule, venues or activities, replacement or unavailability of teachers (due to travel
+          changes, illness, injury or other cause) and any other circumstance beyond the Organiser's
+          control. The Organiser undertakes in any case to provide a programme of overall value and
+          quality equivalent to that announced.
+        </p>
+        <p>
+          4.4 Accommodation. The accommodation fee paid to the Association is non-refundable; in case of
+          withdrawal, the place at the hotel may be transferred only under the conditions set out in Art.
+          5.5.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 5 — Transfer of pass and accommodation</h2>
+        <p>
+          5.1 A participant unable to attend may transfer their pass to another dancer, giving written
+          notice to the Association at info@bounceswinglovers.com at least 15 days before the start of the
+          Event.
+        </p>
+        <p>5.2 The notice must state the type of pass transferred and the transferee's name, surname and e-mail.</p>
+        <p>
+          5.3 The transferee must have the same role as the transferor and, if the pass includes classes,
+          the same level, so as not to upset the balance of the classes.
+        </p>
+        <p>
+          5.4 The transfer takes effect only upon confirmation by the Association. Any financial
+          arrangements for the transfer are made directly between transferor and transferee; the
+          Association takes no part in them and issues no refund.
+        </p>
+        <p>
+          5.5 Accommodation. If the pass includes accommodation as a package, the bed may be transferred
+          only where the transferee can take the same place in the same room, i.e.: (a) the same room type
+          (double, triple or quadruple) and (b) compatibility with the room's composition (women only, men
+          only or mixed room). Failing these conditions, the accommodation fee may be neither transferred
+          nor refunded.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 6 — Liability, safety and insurance</h2>
+        <p>
+          6.1 Participation in the Event's activities is at the participant's own responsibility. The
+          participant declares to be in good health and fit for non-competitive sporting activity (Art.
+          2.2) and undertakes to behave prudently, in keeping with their physical condition and the safety
+          rules of each venue.
+        </p>
+        <p>
+          6.2 The Association is not liable for injuries, harm to health, damage to property, theft or
+          loss of personal belongings suffered by participants before, during or after the Event and at
+          the various venues used. Each host venue applies its own safety policy, which participants must
+          observe.
+        </p>
+        <p>
+          6.3 Insurance cover is the participants' own responsibility and expense. The Association
+          recommends that each participant take out suitable accident and third-party liability insurance.
+        </p>
+        <p>6.4 Participants are liable for any damage they cause to persons, property or the Event's venues.</p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 7 — Code of conduct and safer space</h2>
+        <p>
+          7.1 The Event aims to be a safe, welcoming and respectful space for everyone. Each participant
+          undertakes to behave respectfully towards other participants, teachers, staff and venue
+          personnel.
+        </p>
+        <p>
+          7.2 Violent, intimidating or harassing behaviour — including sexual harassment — and any sexist,
+          racist, discriminatory or otherwise degrading conduct are in no way tolerated. The other person's
+          consent is always required in dancing and physical contact.
+        </p>
+        <p>
+          7.3 Anyone who experiences or witnesses inappropriate behaviour is encouraged to report it to the
+          Organisation's contact persons, identifiable during the Event.
+        </p>
+        <p>
+          7.4 The Organisation reserves the right to take the necessary measures, up to immediate removal
+          from the Event with no right to any refund, against anyone who breaches this code of conduct or
+          endangers the safety or well-being of others.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 8 — Images, photos and video</h2>
+        <p>
+          8.1 Photographs and video will be taken during the Event for documentation and promotional
+          purposes. By submitting the registration form, and pursuant to arts. 10 and 320 of the Italian
+          Civil Code and arts. 96 and 97 of Law no. 633 of 22 April 1941, the participant authorises the
+          Association to record, publish and distribute, in any form and through any medium (website,
+          social media, print and any other means), the images and videos in which they may appear, for
+          the promotion of the Event and of the Association's activities, and to store them in the
+          Association's archives.
+        </p>
+        <p>
+          8.2 This authorisation is granted free of charge and entails no consideration. The participant
+          retains the right to request, at any time, by writing to info@bounceswinglovers.com, the removal
+          of images relating to them, as far as technically possible.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 9 — Processing of personal data (GDPR)</h2>
+        <p>Pursuant to art. 13 of Regulation (EU) 2016/679 (GDPR), the participant is informed as follows.</p>
+        <p>
+          9.1 Data controller. Bounce Swing Lovers ASD, via Camillo Aita 5bis, 35133 Padova (PD), Italy,
+          tax code 05068450286, e-mail info@bounceswinglovers.com. The data controller's representative is
+          the Association's President, Gloria Ballarin, reachable at the same address.
+        </p>
+        <p>
+          9.2 Data processed. Identification and contact data (name, surname, place and date of birth,
+          residence, email, telephone) and the further data provided on registration and membership.
+        </p>
+        <p>
+          9.3 Purposes and legal basis. Data are processed to manage registration, membership and
+          participation in the Event, for administrative, tax, insurance and legal obligations, for
+          communications relating to the Event and for the Association's institutional purposes. The legal
+          basis is the performance of the membership and participation relationship, legal obligations and
+          the Association's legitimate interest, as well as the rules on non-commercial bodies and sports
+          membership.
+        </p>
+        <p>9.4 Methods. Processing is carried out using suitably protected paper and electronic means, by the controller and authorised persons.</p>
+        <p>
+          9.5 Disclosure and dissemination. Identification data may be disclosed solely to the sports
+          affiliation bodies (Sports Federation / Sports Promotion Body), to CONI and to the insurer of the
+          body or federation of affiliation. Data will not be disseminated or disclosed to other parties,
+          save as necessary to comply with legal obligations. The processing of images under Art. 8,
+          subject to specific authorisation, is an exception.
+        </p>
+        <p>
+          9.6 Retention. Data are kept for as long as necessary for the stated purposes and for legal, tax
+          and sports obligations; at the end of the membership relationship they are kept within the
+          limits set by law.
+        </p>
+        <p>
+          9.7 Rights of the data subject. The participant may at any time exercise the rights under arts.
+          15-22 GDPR (access, rectification, erasure, restriction, portability, objection) and withdraw
+          any consent given, without prejudice to the lawfulness of prior processing, by writing to
+          info@bounceswinglovers.com. They also have the right to lodge a complaint with the Italian Data
+          Protection Authority (Garante per la protezione dei dati personali).
+        </p>
+        <p>
+          9.8 Providing the data is necessary for registration and membership: refusal makes participation
+          impossible. There is no automated decision-making or profiling within the meaning of art. 22
+          GDPR.
+        </p>
+
+        <h2 className="text-lg font-semibold text-[#2b2b2b] mt-6">Art. 10 — Governing law, jurisdiction and contacts</h2>
+        <p>10.1 These Terms and Conditions are governed by Italian law.</p>
+        <p>
+          10.2 Any dispute concerning their interpretation or performance shall be subject to the
+          jurisdiction of the Court of Padova, without prejudice to mandatory consumer-protection rules.
+        </p>
+        <p>10.3 For any information or request: Bounce Swing Lovers ASD — info@bounceswinglovers.com.</p>
       </section>
     </div>
   );
