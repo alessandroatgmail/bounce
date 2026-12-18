@@ -409,6 +409,9 @@ export default function AlloggioStep({
                   </li>
                 ))}
               </ul>
+              <p className="alloggio__muted alloggio__small">
+                {t("festival.extras.alloggio.touristTaxNote")}
+              </p>
             </div>
           </ChoiceGroup>
 
