@@ -74,6 +74,13 @@ def send_password_reset_email(user_id: int) -> None:
     )
 
 
+def _sender_for_event(event):
+    """post_office's own default (omitting `sender`, or passing None) falls
+    back to settings.DEFAULT_FROM_EMAIL — Event.from_email overrides that
+    per event when an admin has set one."""
+    return (event.from_email or None) if event else None
+
+
 @shared_task
 def send_email(user_id: int, template: str, context) -> None:
     User = get_user_model()
@@ -81,6 +88,7 @@ def send_email(user_id: int, template: str, context) -> None:
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(context.get('event')),
             template=template,
             context=context,
             language=user.language,
@@ -103,6 +111,7 @@ def send_email_to_address(email: str, template: str, context, language: str = 'i
     try:
         mail.send(
             email,
+            sender=_sender_for_event(context.get('event')),
             template=template,
             context=context,
             language=language,

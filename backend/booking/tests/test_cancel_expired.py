@@ -121,6 +121,28 @@ class TestCancelExpiredContributions:
 
         assert len(mail.outbox) == 2
 
+    def test_cancelled_email_uses_event_from_email_when_set(self, db, subject_user, world_data):
+        event = make_event(payment_days=3)
+        event.from_email = 'festival@bounce.com'
+        event.save(update_fields=['from_email'])
+        make_contribution(subject_user, event, days_ago=10)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert mail.outbox[0].from_email == 'festival@bounce.com'
+
+    def test_cancelled_email_falls_back_to_default_when_event_from_email_blank(self, db, subject_user, world_data):
+        from django.conf import settings
+
+        event = make_event(payment_days=3)
+        make_contribution(subject_user, event, days_ago=10)
+
+        cancel_expired_contributions()
+
+        assert len(mail.outbox) == 1
+        assert mail.outbox[0].from_email == settings.DEFAULT_FROM_EMAIL
+
 
 class TestExpiryReminderEmail:
 

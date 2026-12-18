@@ -16,6 +16,13 @@ from .models import AccomodationRoomType, Contribution, ContributionStatus
 producer = None
 
 
+def _sender_for_event(event):
+    """post_office's own default (omitting `sender`, or passing None) falls
+    back to settings.DEFAULT_FROM_EMAIL — Event.from_email overrides that
+    per event when an admin has set one."""
+    return (event.from_email or None) if event else None
+
+
 @shared_task
 def cancel_expired_contributions() -> None:
     today = timezone.now().date()
@@ -100,6 +107,7 @@ def send_contribution_cancelled_email(user_id: int, contribution_id: int) -> Non
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(event),
             template="contribution_cancelled_email",
             context=context,
             language=user.language,
@@ -152,6 +160,7 @@ def send_contribution_expiry_reminder_email(user_id: int, contribution_id: int, 
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(event),
             template="contribution_expiry_reminder_email",
             context=context,
             language=user.language,
@@ -183,6 +192,7 @@ def notify_roommates_of_cancelled_friend(room_id: int, cancelled_user_id: int) -
         try:
             mail.send(
                 roommate.email,
+                sender=_sender_for_event(room.event),
                 template="accommodation_friend_cancelled_email",
                 context=context,
                 language=roommate.language,
@@ -232,6 +242,7 @@ def send_waiting_list_for_role_email(user_id: int, contribution_id: int) -> None
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(event),
             template="waiting_list_for_role",
             context=context,
             language=user.language,
@@ -255,6 +266,7 @@ def send_waiting_list_max_email(user_id: int, contribution_id: int) -> None:
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(event),
             template="waiting_list_max",
             context=context,
             language=user.language,
@@ -385,6 +397,7 @@ def send_spot_available_email(user_id: int, contribution_id: int) -> None:
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(event),
             template="spot_available_email",
             context=context,
             language=user.language,
@@ -398,6 +411,7 @@ def _send_templated_email(user, template, context):
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(context.get('event')),
             template=template,
             context=context,
             language=user.language,
@@ -460,14 +474,16 @@ def send_email_accept_email(user_id: int, contribution_id: int) -> None:
     else:
         template = "registration_accepted_email"
 
+    event = contribution.events.first()
     context = {
         "user": user,
         "contribution": contribution,
-        "event": contribution.events.first(),
+        "event": event,
     }
     try:
         mail.send(
             user.email,
+            sender=_sender_for_event(event),
             template=template,
             context=context,
             language=user.language,

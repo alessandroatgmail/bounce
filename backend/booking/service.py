@@ -438,9 +438,12 @@ def cancel_contribution(contribution: Contribution) -> None:
     booking stays — the primary registrant didn't cancel anything — only
     the `partner`/`partner_email` fields are cleared), and any
     accommodation room this user is still sitting in — a single-occupancy
-    room is deleted outright since an empty one serves no purpose, any
-    other room (friends or a shared admin-assigned one) just loses this
-    occupant, with the remaining roommate(s) notified.
+    room is always deleted outright since an empty one serves no purpose;
+    any other room (friends or a shared admin-assigned one) just loses
+    this occupant, with the remaining roommate(s) notified — unless this
+    was the room's last occupant too, in which case it's deleted the same
+    way, rather than left behind still counting against available_rooms
+    for nobody.
 
     Only ever safe for a free-choice festival contribution (multi_events
     and free) — the Booking-deleting/room-cleanup logic above was built
@@ -465,8 +468,11 @@ def cancel_contribution(contribution: Contribution) -> None:
         accommodation_type = getattr(room.extra_item, 'accommodation_type', None)
         if accommodation_type and accommodation_type.occupants_per_room == 1:
             room.delete()
+            continue
+        room.users.remove(contribution.user)
+        if room.users.count() == 0:
+            room.delete()
         else:
-            room.users.remove(contribution.user)
             notify_roommates_of_cancelled_friend.delay(room.id, contribution.user.id)
 
 

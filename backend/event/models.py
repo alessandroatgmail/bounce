@@ -123,6 +123,12 @@ class Event(models.Model):
     free = models.BooleanField(default=False)
     memberships = models.ManyToManyField("membership.membership", blank=True, related_name="events")
     block_payment = models.BooleanField(default=False)
+    # When set, every email this event triggers (registration/cancellation/
+    # waiting-list/reminder notifications — anywhere tasks.py sends one
+    # with this event in context) is sent from this address instead of
+    # settings.DEFAULT_FROM_EMAIL. Blank means "use the default", same as
+    # omitting post_office's own `sender` argument.
+    from_email = models.EmailField(blank=True, default='')
     available_extra_items = models.ManyToManyField(
         "booking.ExtraItem", blank=True, related_name='available_in_events',
     )

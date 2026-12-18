@@ -410,6 +410,7 @@ class EventSerializer(serializers.ModelSerializer):
             "multi_events",
             "free",
             "block_payment",
+            "from_email",
             "already_booked", "booked_by", "available_spot",
             "children_levels",
             "accommodation_assignment",
