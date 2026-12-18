@@ -1441,7 +1441,7 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
                 },
             )
             if partner_events:
-                service._notify_free_festival_partners(contribution.user, partner_events)
+                service._notify_free_festival_partners(contribution.user, event, partner_events)
             if waiting_events:
                 service._notify_free_festival_waiting_list(contribution, waiting_events)
             else:
