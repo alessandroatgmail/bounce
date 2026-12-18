@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q
+from django.db.models import Case, Count, Exists, OuterRef, Prefetch, Q, When
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
 from rest_framework import status as drf_status
@@ -255,7 +255,13 @@ class EventViewSet(viewsets.ModelViewSet):
                 ]),
                 distinct=True,
             ),
-        ).order_by('start_date')
+        ).order_by(
+            # Free-choice festivals are the headline item on the public
+            # events list — sorted ahead of every other event regardless
+            # of date, not wherever date order alone would place them.
+            Case(When(multi_events=True, free=True, then=0), default=1),
+            'start_date',
+        )
 
         if user.is_authenticated:
             qs = qs.annotate(
