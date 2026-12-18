@@ -175,6 +175,33 @@ class TestEventActiveVsUpcomingFilter:
         assert response.data["results"] == []
 
 
+# ── List ordering ─────────────────────────────────────────────────────────────
+
+class TestEventListOrdering:
+    """Free-choice festivals (multi_events=True, free=True) are the
+    headline item on the public events list — sorted ahead of every
+    other event regardless of date, not just wherever date order alone
+    would place them."""
+
+    def test_free_festival_is_sorted_before_an_earlier_regular_event(self, student_client, world_data):
+        regular = create_event(
+            status=Status.PUBLISHED,
+            start_date=(timezone.now() + timedelta(days=1)).isoformat(),
+            end_date=(timezone.now() + timedelta(days=2)).isoformat(),
+        )
+        festival = create_event(
+            status=Status.PUBLISHED,
+            start_date=(timezone.now() + timedelta(days=30)).isoformat(),
+            end_date=(timezone.now() + timedelta(days=32)).isoformat(),
+            multi_events=True,
+        )
+        festival.free = True
+        festival.save()
+
+        response = student_client.get(LIST_URL, {"active": "true"})
+        assert [e["id"] for e in response.data["results"]] == [festival.id, regular.id]
+
+
 # ── Staff list ────────────────────────────────────────────────────────────────
 
 class TestEventStaffList:
@@ -200,7 +227,7 @@ class TestEventStaffList:
             "styles", "genres", "artists", "events", "info", "info_it", "info_en", "color",
             "image", "effective_image", "booked_by", "available_spot",
             "accepted_roles", "warning_threshold", "extras", "payment_days",
-            "multi_events", "free", "block_payment",
+            "multi_events", "free", "block_payment", "from_email",
             "children_levels",
             "accommodation_assignment",
             "required_acsi_extra_item",
