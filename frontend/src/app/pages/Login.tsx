@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router';
+import { useNavigate, useLocation, Link } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
@@ -16,6 +16,8 @@ export function Login() {
   const { login } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,7 +27,7 @@ export function Login() {
     try {
       const loggedInUser = await login(email, password);
       if (loggedInUser) {
-        navigate(loggedInUser.role === 'admin' ? '/admin' : '/');
+        navigate(from || (loggedInUser.role === 'admin' ? '/admin' : '/'));
       } else {
         setError('Invalid email or password');
       }

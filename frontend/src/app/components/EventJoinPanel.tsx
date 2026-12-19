@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Loader2, ChevronDown, ChevronUp, AlertCircle, BookCheck, CreditCard, Info, XCircle } from 'lucide-react';
 import {
   AlertDialog,
@@ -65,6 +65,7 @@ export function EventJoinPanel({
 }) {
   const { accessToken } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPanel, setShowPanel] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
   const [partnerEmail, setPartnerEmail] = useState('');
@@ -328,7 +329,7 @@ export function EventJoinPanel({
               {showPanel ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
             </Button>
           ) : (
-            <Link to="/login">
+            <Link to="/login" state={{ from: location.pathname + location.search }}>
               <Button size="sm" className="bg-[#2b2b2b] hover:bg-[#e67e22] text-white">
                 {it ? 'Diventa Membro' : 'Become a Member'}
               </Button>

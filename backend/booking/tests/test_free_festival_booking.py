@@ -763,6 +763,31 @@ class TestFreeFestivalPartnerBooking:
         assert follower.name in partner_email.body
         assert "Alice Booker" in partner_email.body
 
+    def test_email_names_the_festival_itself(
+        self, student_client, student_user, partner_user, world_data,
+    ):
+        """The email only ever named the child class(es) the partner was
+        booked on — never which festival they belong to. A student can be
+        registered for several free festivals at once, so the partner has
+        no way to tell them apart without this."""
+        m, festival, children, leader, follower = self.make_festival_with_roles()
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [
+                    entry(children[0], role_id=leader.pk, partner_id=partner_user.pk),
+                    entry(children[1], role_id=leader.pk, partner_id=partner_user.pk),
+                ],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        partner_email = next(e for e in mail.outbox if partner_user.email in e.to)
+        assert festival.name in partner_email.body
+
 
 # ── On this endpoint, a partner_email with no matching account is allowed ──
 

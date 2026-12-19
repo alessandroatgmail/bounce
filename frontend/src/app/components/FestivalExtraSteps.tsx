@@ -303,17 +303,21 @@ export default function FestivalExtraSteps({
               });
               try {
                 const res = await authFetch(`/api/auth/check-email/?${params}`, accessToken);
-                return { email, eligible: res.ok };
+                if (res.ok) return { email, eligible: true, reason: undefined };
+                const data = await res.json().catch(() => ({}));
+                return { email, eligible: false, reason: data?.reason as string | undefined };
               } catch {
-                return { email, eligible: false };
+                return { email, eligible: false, reason: undefined };
               }
             }),
           );
           const ineligible = checks.filter(c => !c.eligible);
           if (ineligible.length > 0) {
-            errors.push(...ineligible.map(
-              c => `${c.email} ${t('festival.extras.roommateEmailNotEligible')}`,
-            ));
+            errors.push(...ineligible.map(c => `${c.email} ${
+              c.reason === 'already_booked'
+                ? t('festival.extras.roommateEmailAlreadyBooked')
+                : t('festival.extras.roommateEmailNotEligible')
+            }`));
             setShowAlloggioValidation(true);
           }
         } finally {
