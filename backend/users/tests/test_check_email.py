@@ -10,7 +10,7 @@ import pytest
 from django.urls import reverse
 from rest_framework import status
 
-from booking.models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, ExtraItem
+from booking.models import AccommodationRoom, AccommodationType, AccomodationRoomType, Booking, Contribution, ExtraItem
 from event.models import Event, Location
 from users.models import User
 from utils.mock_event import make_event_payload
@@ -273,6 +273,63 @@ class TestCheckEmailRoomFilter:
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["id"] == candidate.pk
+
+    def test_candidate_with_a_contribution_for_this_event_is_excluded_for_room_check(
+        self, client, world_data,
+    ):
+        """A candidate with a Contribution for this festival but no room
+        yet can't be named as a roommate either — mirrors
+        AccommodationSelectionSerializer.validate()'s own rejection at
+        submission time (nothing would ever bill their accommodation
+        share once they already have a Contribution with no "later"
+        registration left to pick it up), so the student sees this before
+        submitting, not only after."""
+        requester = make_user("requester16@bounce.com")
+        candidate = make_user("candidate11@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        contribution = Contribution.objects.create(user=candidate, amount=0)
+        contribution.events.add(festival)
+        _authenticated_client(client, requester)
+
+        response = client.get(
+            CHECK_EMAIL_URL, {"email": candidate.email, "event_id": festival.id, "check": "room"},
+        )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.data["reason"] == "already_booked"
+
+    def test_candidate_already_in_a_room_reason_is_already_in_room(self, client, world_data):
+        """The pre-existing room-exclusion case now carries a `reason` too
+        (distinct from `already_booked` above) — the frontend tells the
+        two apart to show the right message in the "Continua" popup."""
+        requester = make_user("requester17@bounce.com")
+        candidate = make_user("candidate12@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        room = make_accommodation_room(festival)
+        room.users.add(candidate)
+        _authenticated_client(client, requester)
+
+        response = client.get(
+            CHECK_EMAIL_URL, {"email": candidate.email, "event_id": festival.id, "check": "room"},
+        )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.data["reason"] == "already_in_room"
+
+    def test_candidate_with_no_account_at_all_has_no_reason(self, client, world_data):
+        """No account matches the email at all — not an exclusion, so
+        there's no specific reason to report, unlike the two cases above."""
+        requester = make_user("requester18@bounce.com")
+        festival = make_event(multi_events=True, free=True)
+        _authenticated_client(client, requester)
+
+        response = client.get(
+            CHECK_EMAIL_URL,
+            {"email": "nobody-at-all@bounce.com", "event_id": festival.id, "check": "room"},
+        )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert "reason" not in response.data
 
     def test_default_check_type_is_still_booking_based(self, client, world_data):
         """Omitting `check` (or passing anything other than "room") keeps

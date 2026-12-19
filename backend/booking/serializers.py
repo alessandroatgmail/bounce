@@ -360,6 +360,25 @@ class AccommodationSelectionSerializer(serializers.Serializer):
                     raise serializers.ValidationError({
                         'roommate_emails': "you can't list yourself as a roommate"
                     })
+                # A roommate seated here (room.users.add() in create()) never
+                # gets the accommodation extra_item added to THEIR OWN
+                # contribution — only the booker's (see
+                # test_valid_accommodation_bills_the_extra_item). That's fine
+                # when they haven't registered for this event yet: they're
+                # expected to book later themselves, which bills them
+                # properly and joins this same room (create()'s
+                # "existing_room" branch). If they already have a
+                # Contribution for this event, there's no "later" left for
+                # that to happen, so naming them is rejected outright rather
+                # than silently seating an unbilled bed.
+                if Contribution.objects.filter(user=roommate, events=event).exclude(status=ContributionStatus.CANCELLED).exists():
+                    raise serializers.ValidationError({
+                        'roommate_emails': (
+                            f'"{email}" already registered for this event without a room — pick a '
+                            f'different friend, or ask them to contact the secreteria to add the '
+                            f'room to their own registration.'
+                        )
+                    })
                 roommate_rooms = AccommodationRoom.objects.filter(event=event, users=roommate)
                 if existing_room:
                     roommate_rooms = roommate_rooms.exclude(pk=existing_room.pk)
