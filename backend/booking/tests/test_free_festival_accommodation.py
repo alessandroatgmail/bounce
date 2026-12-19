@@ -593,6 +593,48 @@ class TestFreeFestivalAccommodation:
         assert response.status_code == http_status.HTTP_400_BAD_REQUEST
         assert Contribution.objects.count() == 0
 
+    def test_friends_room_rejects_roommate_who_already_booked_the_event(
+        self, student_client, student_user, partner_client, partner_user, world_data,
+    ):
+        """A roommate is only ever seated in room.users at naming time — no
+        accommodation extra_item is ever added to THEIR contribution (only
+        the booker's, see test_valid_accommodation_bills_the_extra_item).
+        That's fine when the roommate hasn't registered for this event yet:
+        they're expected to book later themselves, at which point their own
+        accommodation choice bills them properly and joins this same room
+        (see FreeFestivalContributionSerializer.create()'s "existing_room"
+        branch). But if they already have a Contribution for this event,
+        there's no "later" left for that to happen — naming them would
+        just seat them with nothing ever billing their share, so it's
+        rejected outright instead."""
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        extra_item = make_accommodation_extra_item(festival, location)
+
+        partner_response = partner_client.post(
+            "/api/booking/my-memberships/book-free-festival/",
+            {"membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])]},
+            format="json",
+        )
+        assert partner_response.status_code == http_status.HTTP_201_CREATED, partner_response.data
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [partner_user.email],
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert Contribution.objects.filter(user=student_user).count() == 0
+        assert AccommodationRoom.objects.filter(event=festival).count() == 0
+
     def test_friends_room_rejects_too_many_roommates_for_capacity(self, student_client, student_user, world_data):
         location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
         m = make_membership(max_events=1)

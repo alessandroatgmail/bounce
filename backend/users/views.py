@@ -376,8 +376,30 @@ class CheckEmailView(APIView):
                 # with class registrations (someone could hold accommodation
                 # only, no class Booking at all) and AccommodationRoom.event
                 # is always the festival's own id directly (rooms aren't
-                # per-child), so no parent/child expansion is needed.
-                qs = qs.exclude(accommodation_rooms__event=event)
+                # per-child), so no parent/child expansion is needed. Looked
+                # up and reported separately from the generic qs.get() below
+                # (rather than folded into qs via .exclude()) so the two
+                # exclusion reasons can be told apart in the response —
+                # mirrors AccommodationSelectionSerializer.validate()'s own
+                # two distinct rejections for these same cases.
+                from booking.models import AccommodationRoom, Contribution, ContributionStatus
+                try:
+                    user = qs.get()
+                except User.DoesNotExist:
+                    return Response({'detail': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+                if AccommodationRoom.objects.filter(event=event, users=user).exists():
+                    return Response(
+                        {'detail': 'User not found.', 'reason': 'already_in_room'},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+                if Contribution.objects.filter(user=user, events=event).exclude(
+                    status=ContributionStatus.CANCELLED,
+                ).exists():
+                    return Response(
+                        {'detail': 'User not found.', 'reason': 'already_booked'},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+                return Response({'id': user.pk, 'first_name': user.first_name, 'last_name': user.last_name})
             else:
                 # Partner input: a candidate already registered for this
                 # whole festival — alone or as someone else's partner, both

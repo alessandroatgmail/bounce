@@ -345,6 +345,7 @@ const translations = {
     'festival.extras.roommateEmail': 'Email compagno/a di stanza',
     'festival.extras.roommateEmailRequired': 'Inserisci un indirizzo email valido per ogni compagno/a di stanza.',
     'festival.extras.roommateEmailNotEligible': 'non ha un account attivo, oppure ha già una stanza per questo evento.',
+    'festival.extras.roommateEmailAlreadyBooked': 'si è già iscritto a questo evento senza una stanza — scegli un altro amico, oppure iscriviti senza camera e scrivi alla segreteria per gestire la prenotazione della camera.',
     'festival.extras.roommateEmailSelf': 'Non puoi inserire la tua stessa email come compagno/a di stanza.',
     'festival.extras.tshirt': 'T-shirt',
     'festival.extras.selectTshirt': 'Seleziona una t-shirt…',
@@ -766,6 +767,7 @@ const translations = {
     'festival.extras.roommateEmail': 'Roommate email',
     'festival.extras.roommateEmailRequired': 'Enter a valid email address for each roommate.',
     'festival.extras.roommateEmailNotEligible': "doesn't have an active account, or already has a room for this event.",
+    'festival.extras.roommateEmailAlreadyBooked': 'already registered for this event without a room — pick a different friend, or register without a room and contact the secreteria to arrange the room booking.',
     'festival.extras.roommateEmailSelf': "You can't add yourself as a roommate.",
     'festival.extras.tshirt': 'T-shirt',
 
