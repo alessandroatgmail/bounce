@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useMemo, useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate, useLocation, Navigate } from 'react-router';
 import { toast } from 'sonner';
 import { ArrowLeft, ChevronDown, ChevronUp, Loader2, CheckCircle, AlertCircle, Lock, Info } from 'lucide-react';
 import { apiUrl, authFetch } from '../../lib/api';
@@ -760,7 +760,8 @@ function PartnerSelectionSection({
 export function FestivalSchedulePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { accessToken } = useAuth();
+  const location = useLocation();
+  const { user, accessToken } = useAuth();
   const { t, language } = useLanguage();
   const locale = language === 'it' ? 'it-IT' : 'en-GB';
 
@@ -1180,6 +1181,10 @@ export function FestivalSchedulePage() {
       },
     });
   };
+
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  }
 
   if (loadingFestival || loadingDays) {
     return (
