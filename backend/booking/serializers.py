@@ -370,8 +370,15 @@ class AccommodationSelectionSerializer(serializers.Serializer):
                 # "existing_room" branch). If they already have a
                 # Contribution for this event, there's no "later" left for
                 # that to happen, so naming them is rejected outright rather
-                # than silently seating an unbilled bed.
-                if Contribution.objects.filter(user=roommate, events=event).exclude(status=ContributionStatus.CANCELLED).exists():
+                # than silently seating an unbilled bed — unless they're
+                # already sharing current_user's own existing_room: that's
+                # just this submission confirming a room current_user is
+                # already seated in (see
+                # test_friends_room_resubmission_naming_the_original_booker_joins_existing_room),
+                # and the named roommate there is typically the booker who
+                # already has a Contribution precisely because they made it.
+                already_in_existing_room = existing_room and existing_room.users.filter(pk=roommate.pk).exists()
+                if not already_in_existing_room and Contribution.objects.filter(user=roommate, events=event).exclude(status=ContributionStatus.CANCELLED).exists():
                     raise serializers.ValidationError({
                         'roommate_emails': (
                             f'"{email}" already registered for this event without a room — pick a '

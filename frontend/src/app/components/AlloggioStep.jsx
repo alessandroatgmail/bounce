@@ -191,14 +191,16 @@ export function GenderModal({ open, onSelect, onClose, variant = "booking", t })
 /* Variante: camera già prenotata da un amico                          */
 /* ------------------------------------------------------------------ */
 
-function InvitedView({ invitation, supportPhone, onConfirm, stepLabel, gender, onGenderChange, t }) {
+function InvitedView({ invitation, supportPhone, stepLabel, gender, onGenderChange, t }) {
   const { inviterName, room } = invitation;
   const initial = (inviterName || "?").trim().charAt(0).toUpperCase();
   const tel = supportPhone.replace(/[^\d+]/g, "");
   // Il genere serve anche qui: se qualcuno della camera non conferma, al suo
-  // posto viene inserita un'altra persona. Se il profilo non ce l'ha ancora,
-  // il popup si apre dopo il click su "Conferma la camera" e la scelta conferma.
-  const [modalOpen, setModalOpen] = useState(false);
+  // posto viene inserita un'altra persona. Niente più bottone "Conferma la
+  // camera" separato da quello "Continua" del passo (stessa semplificazione
+  // della vista normale) — l'invito è già accettato di suo, quindi il popup
+  // si apre da solo quando il profilo non ha ancora un genere.
+  const [modalOpen, setModalOpen] = useState(!gender);
 
   return (
     <section className="alloggio">
@@ -226,13 +228,6 @@ function InvitedView({ invitation, supportPhone, onConfirm, stepLabel, gender, o
 
       <div className="alloggio__footer">
         <p className="alloggio__muted">{t("festival.extras.alloggio.payAtEndNote")}</p>
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={() => (gender ? onConfirm({ acceptInvitation: true, gender }) : setModalOpen(true))}
-        >
-          {t("festival.extras.alloggio.confirmRoomButton")}
-        </button>
       </div>
 
       <p className="alloggio__note alloggio__note--grey">
@@ -248,7 +243,6 @@ function InvitedView({ invitation, supportPhone, onConfirm, stepLabel, gender, o
         onSelect={(g) => {
           onGenderChange(g);
           setModalOpen(false);
-          onConfirm({ acceptInvitation: true, gender: g });
         }}
       />
     </section>
@@ -275,8 +269,6 @@ function InvitedView({ invitation, supportPhone, onConfirm, stepLabel, gender, o
  *                    trova dei campi mancanti/non validi)
  * - onChange:       (state) => void — chiamato a ogni scelta, non solo alla
  *                    fine: { book, roomId, roomType, roommateEmails }
- * - onConfirm:      (payload) => void — solo per la variante invito:
- *       { acceptInvitation: true, gender }
  */
 export default function AlloggioStep({
   rooms,
@@ -288,7 +280,6 @@ export default function AlloggioStep({
   t = (key) => key,
   showValidation = false,
   onChange = () => {},
-  onConfirm = () => {},
 }) {
   const [book, setBook] = useState(null); // "yes" | "no" | null
   const [gender, setGender] = useState(genderProp);
@@ -338,7 +329,6 @@ export default function AlloggioStep({
       <InvitedView
         invitation={invitation}
         supportPhone={supportPhone}
-        onConfirm={onConfirm}
         stepLabel={stepLabel}
         gender={gender}
         t={t}
