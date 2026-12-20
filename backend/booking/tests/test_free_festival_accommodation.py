@@ -937,3 +937,61 @@ class TestFreeFestivalAccommodation:
 
         assert response.status_code == http_status.HTTP_201_CREATED, response.data
         assert AccommodationRoom.objects.filter(extra_item=extra_item, event=festival).count() == 1
+
+    def test_friends_room_resubmission_naming_the_original_booker_joins_existing_room(
+        self, student_client, student_user, partner_client, partner_user, world_data,
+    ):
+        """Mirrors the real flow end to end, unlike the two resubmission
+        tests above (which seat both users directly via
+        AccommodationRoom.objects.create(), so neither ever has a
+        Contribution): partner_user registers first and names student_user
+        as a friends roommate, which bills partner_user's own contribution
+        and seats student_user too (unbilled so far — see create()'s
+        "friends" branch). The frontend then pre-fills student_user's own
+        accommodation step with that same room's occupants (see
+        FestivalSchedulePage's accommodation_assignment handling), so
+        student_user's own registration re-submits roommate_emails
+        containing partner_user — who, by now, already has a Contribution
+        for this event. That must still join the existing room (and bill
+        student_user), not be rejected as if student_user were naming a
+        stranger who already booked without a room (see
+        test_friends_room_rejects_roommate_who_already_booked_the_event) —
+        partner_user isn't "without a room" at all, they're the one who
+        made it."""
+        location = Location.objects.create(**make_location_payload(name='Hotel Airone'))
+        m = make_membership(max_events=1)
+        festival, children = make_free_festival(m)
+        extra_item = make_accommodation_extra_item(festival, location)
+
+        partner_response = partner_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [student_user.email],
+                },
+            },
+            format="json",
+        )
+        assert partner_response.status_code == http_status.HTTP_201_CREATED, partner_response.data
+        room = AccommodationRoom.objects.get(extra_item=extra_item, event=festival)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id, "event_ids": [entry(children[0])],
+                "accommodation": {
+                    "event_id": festival.id, "extra_item_id": extra_item.id,
+                    "type": AccomodationRoomType.FRIENDS, "roommate_emails": [partner_user.email],
+                },
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED, response.data
+        assert AccommodationRoom.objects.filter(extra_item=extra_item, event=festival).count() == 1
+        student_contribution = Contribution.objects.get(user=student_user)
+        assert list(student_contribution.extra_items.all()) == [extra_item]
+        room.refresh_from_db()
+        assert set(room.users.all()) == {student_user, partner_user}
