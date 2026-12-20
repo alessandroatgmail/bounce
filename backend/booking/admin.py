@@ -77,12 +77,12 @@ class AccommodationRoomAdmin(admin.ModelAdmin):
 
 @admin.register(RegistrationLog)
 class RegistrationLogAdmin(admin.ModelAdmin):
-    list_display = ("endpoint", "user", "created_at")
+    list_display = ("endpoint", "user", "status_code", "created_at")
     search_fields = ("user__first_name", "user__last_name", "user__email")
-    list_filter = ("endpoint",)
+    list_filter = ("endpoint", "status_code")
     ordering = ("-created_at",)
     raw_id_fields = ("user",)
-    readonly_fields = ("user", "endpoint", "body", "created_at")
+    readonly_fields = ("user", "endpoint", "body", "status_code", "errors", "created_at")
 
     def has_add_permission(self, request):
         return False
