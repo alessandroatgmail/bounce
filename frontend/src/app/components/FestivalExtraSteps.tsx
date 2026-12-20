@@ -217,13 +217,6 @@ export default function FestivalExtraSteps({
       }
     };
 
-    // Only ever called by AlloggioStep's InvitedView now (the "someone
-    // already booked you a room" case) — the book:true/false cases below
-    // instead arrive continuously through onChange, not a final confirm.
-    const handleAlloggioInviteConfirm = (payload: { acceptInvitation: true; gender: AlloggioGender }) => {
-      saveGender(payload.gender);
-    };
-
     // Called on every choice inside AlloggioStep, not just a final one —
     // there's no "Conferma" button left inside it (it was confusing next
     // to this step's own Continue below), so this keeps the lifted state
@@ -352,7 +345,6 @@ export default function FestivalExtraSteps({
           t={t}
           showValidation={showAlloggioValidation}
           onChange={handleAlloggioChange}
-          onConfirm={handleAlloggioInviteConfirm}
         />
         {accommodationCommunications.length > 0 && (
           <div className="max-w-2xl mx-auto space-y-2">
