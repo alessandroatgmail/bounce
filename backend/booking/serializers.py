@@ -1122,12 +1122,12 @@ class FreeFestivalContributionSerializer(UserContributionSerializer):
         membership = attrs['membership']
         # The student picks exactly max_events events themselves. fix_events
         # are separate and additional — booked on top, not counted against
-        # this number.
+        # this number. An events_only membership (e.g. a "Party Pass") has
+        # max_events=0 — it skips class selection entirely, booking only
+        # its own fix_events — so an empty event_ids list there is
+        # correct, not an oversight; the count check below already covers
+        # both cases without a separate "must choose" rejection.
         chosen = attrs.get('event_ids') or []
-        if not chosen:
-            raise serializers.ValidationError({
-                'event_ids': 'You must choose which events to attend for this festival.'
-            })
         if len(chosen) != membership.max_events:
             raise serializers.ValidationError({
                 'event_ids': (
