@@ -51,3 +51,29 @@ class TestRegistrationLog:
         student_client.post(BASE_URL, {"membership_id": 2}, format="json")
 
         assert RegistrationLog.objects.count() == 2
+
+
+class TestRegistrationLogOutcome:
+    """Beyond the raw body, the log also records what the request actually
+    resulted in — the response status code, and on a validation failure,
+    the same error detail the client got back — so a "still 400 in
+    prod"-style report can be diagnosed straight from this table instead
+    of cross-referencing whether a Contribution was ever created."""
+
+    def test_records_status_code_and_errors_on_validation_failure(self, student_client, student_user):
+        response = student_client.post(BASE_URL, {"membership_id": 999999}, format="json")
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        log = RegistrationLog.objects.get()
+        assert log.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert log.errors == response.data
+
+    def test_records_status_code_and_no_errors_on_book_free_festival_failure(
+        self, student_client, student_user,
+    ):
+        response = student_client.post(BOOK_FREE_FESTIVAL_URL, {"membership_id": 999999}, format="json")
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        log = RegistrationLog.objects.get()
+        assert log.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert log.errors == response.data

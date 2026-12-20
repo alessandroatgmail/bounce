@@ -3,7 +3,7 @@ import datetime
 from dateutil.relativedelta import relativedelta
 from django.db.models import OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
-from rest_framework import mixins, status, viewsets
+from rest_framework import exceptions, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
@@ -410,11 +410,25 @@ class UserContributionViewSet(
     def _log_registration_request(self, request, endpoint):
         """Written before any validation/processing — see RegistrationLog's
         own docstring for why."""
-        RegistrationLog.objects.create(user=request.user, endpoint=endpoint, body=request.data)
+        return RegistrationLog.objects.create(user=request.user, endpoint=endpoint, body=request.data)
+
+    def _log_registration_outcome(self, log, status_code, errors=None):
+        """Filled in once the request is done, success or failure — see
+        RegistrationLog's own docstring for why this is a separate update
+        rather than part of the initial create()."""
+        log.status_code = status_code
+        log.errors = errors
+        log.save(update_fields=['status_code', 'errors'])
 
     def create(self, request, *args, **kwargs):
-        self._log_registration_request(request, 'create')
-        return super().create(request, *args, **kwargs)
+        log = self._log_registration_request(request, 'create')
+        try:
+            response = super().create(request, *args, **kwargs)
+        except exceptions.ValidationError as exc:
+            self._log_registration_outcome(log, status.HTTP_400_BAD_REQUEST, exc.detail)
+            raise
+        self._log_registration_outcome(log, response.status_code)
+        return response
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -424,12 +438,17 @@ class UserContributionViewSet(
         """Case 3 — festival, fixed choice: level_id is mandatory and the
         event must be a multi_events, non-free festival (see
         FestivalContributionSerializer)."""
-        self._log_registration_request(request, 'book-festival')
+        log = self._log_registration_request(request, 'book-festival')
         serializer = FestivalContributionSerializer(
             data=request.data, context=self.get_serializer_context(),
         )
-        serializer.is_valid(raise_exception=True)
-        contribution = serializer.save(user=request.user)
+        try:
+            serializer.is_valid(raise_exception=True)
+            contribution = serializer.save(user=request.user)
+        except exceptions.ValidationError as exc:
+            self._log_registration_outcome(log, status.HTTP_400_BAD_REQUEST, exc.detail)
+            raise
+        self._log_registration_outcome(log, status.HTTP_201_CREATED)
         return Response(
             self.get_serializer(contribution).data, status=status.HTTP_201_CREATED,
         )
@@ -439,12 +458,17 @@ class UserContributionViewSet(
         """Case 4 — festival, free choice: event_ids is mandatory and the
         event must be a multi_events, free festival (see
         FreeFestivalContributionSerializer)."""
-        self._log_registration_request(request, 'book-free-festival')
+        log = self._log_registration_request(request, 'book-free-festival')
         serializer = FreeFestivalContributionSerializer(
             data=request.data, context=self.get_serializer_context(),
         )
-        serializer.is_valid(raise_exception=True)
-        contribution = serializer.save(user=request.user)
+        try:
+            serializer.is_valid(raise_exception=True)
+            contribution = serializer.save(user=request.user)
+        except exceptions.ValidationError as exc:
+            self._log_registration_outcome(log, status.HTTP_400_BAD_REQUEST, exc.detail)
+            raise
+        self._log_registration_outcome(log, status.HTTP_201_CREATED)
         return Response(
             self.get_serializer(contribution).data, status=status.HTTP_201_CREATED,
         )

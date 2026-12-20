@@ -295,6 +295,11 @@ class RegistrationLog(models.Model):
     endpoint = models.CharField(max_length=50)
     body = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+    # Filled in right after the request finishes — null still means "the
+    # process never got back here" (e.g. an unhandled 500), not "pending",
+    # since this view always runs synchronously.
+    status_code = models.IntegerField(null=True, blank=True)
+    errors = models.JSONField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']

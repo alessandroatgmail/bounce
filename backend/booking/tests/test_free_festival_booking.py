@@ -28,7 +28,7 @@ from django.utils import timezone
 from rest_framework import status as http_status
 from rest_framework.test import APIClient
 
-from booking.models import Booking, Contribution
+from booking.models import Booking, Contribution, RegistrationLog
 from event.models import Event, EventType, PartnerRole
 from membership.models import Membership
 from users.models import User
@@ -1533,3 +1533,58 @@ class TestFreeFestivalMarkPayed:
             assert Booking.objects.get(user=user, event=c).status == "confirmed"
         for c in untouched:
             assert not Booking.objects.filter(user=user, event=c).exists()
+
+
+# ── events_only memberships ("Party Pass") skip event_ids entirely ──────────
+
+class TestFreeFestivalEventsOnlyMembershipSkipsEventIds:
+    """An events_only membership (e.g. a "Party Pass") books only its own
+    fix_events and was never meant to have the student pick anything from
+    the schedule — _festival_child_event/book_events_for_contribution
+    already give it that exemption for Case 3 (see service.py and
+    utils.py). Case 4 never got the same exemption: `validate()`
+    unconditionally rejected an empty event_ids list, so offering this
+    membership on a free-choice festival 400ed every time, with the
+    frontend never stopping the student first (max_events=0 there means
+    "nothing to pick")."""
+
+    def test_empty_event_ids_is_accepted(self, student_client, student_user, world_data):
+        m = make_membership(max_events=0, events_only=True)
+        festival, _children = make_free_festival(m)
+        party_type = EventType.objects.create(**make_event_type_payload())
+        party = make_event(party_type, timezone.now() + timedelta(hours=5))
+        m.fix_events.set([party])
+
+        response = student_client.post(
+            LIST_URL,
+            {"membership_id": m.pk, "event_id": festival.id, "event_ids": []},
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        contribution = Contribution.objects.get(pk=response.data["id"])
+        assert set(contribution.events.values_list("id", flat=True)) == {festival.id, party.id}
+        assert Booking.objects.filter(user=student_user, event_id=party.id).exists()
+
+
+# ── RegistrationLog records the outcome, not just the raw body ──────────────
+
+class TestFreeFestivalRegistrationLogOutcome:
+
+    def test_successful_booking_records_201_and_no_errors(self, student_client, student_user, world_data):
+        m = make_membership(max_events=2)
+        festival, children = make_free_festival(m, n_children=3)
+
+        response = student_client.post(
+            LIST_URL,
+            {
+                "membership_id": m.pk, "event_id": festival.id,
+                "event_ids": [entry(children[0]), entry(children[1])],
+            },
+            format="json",
+        )
+
+        assert response.status_code == http_status.HTTP_201_CREATED
+        log = RegistrationLog.objects.get()
+        assert log.status_code == http_status.HTTP_201_CREATED
+        assert log.errors is None
