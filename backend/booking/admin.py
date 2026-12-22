@@ -82,7 +82,7 @@ class RegistrationLogAdmin(admin.ModelAdmin):
     list_filter = ("endpoint", "status_code")
     ordering = ("-created_at",)
     raw_id_fields = ("user",)
-    readonly_fields = ("user", "endpoint", "body", "status_code", "errors", "created_at")
+    readonly_fields = ("user", "endpoint", "body", "status_code", "errors", "user_agent", "referer", "created_at")
 
     def has_add_permission(self, request):
         return False
