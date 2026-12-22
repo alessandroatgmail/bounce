@@ -410,7 +410,11 @@ class UserContributionViewSet(
     def _log_registration_request(self, request, endpoint):
         """Written before any validation/processing — see RegistrationLog's
         own docstring for why."""
-        return RegistrationLog.objects.create(user=request.user, endpoint=endpoint, body=request.data)
+        return RegistrationLog.objects.create(
+            user=request.user, endpoint=endpoint, body=request.data,
+            user_agent=request.META.get('HTTP_USER_AGENT'),
+            referer=request.META.get('HTTP_REFERER'),
+        )
 
     def _log_registration_outcome(self, log, status_code, errors=None):
         """Filled in once the request is done, success or failure — see
