@@ -45,6 +45,9 @@ interface RegisterMember {
   contribution_id: number | null;
   /** Present only when the grid comes from consolidated Booking records. */
   attended?: boolean;
+  /** When the member has an account: their contribution/booking date, used to
+   * order the Singles columns oldest-first. Absent for email-only partners. */
+  registered_at?: string;
 }
 
 interface RegisterRow {
@@ -618,6 +621,32 @@ export function EventRegisterPage() {
   const isSource = (cell: CellRef) =>
     moveSource !== null && moveSource.row === cell.row && moveSource.role === cell.role;
 
+  // Couple rows (already paired at booking time) vs. singles, split by role.
+  const coupleRowRefs = (data?.rows ?? [])
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.couple);
+
+  /** Occupied and open slots for one role among the non-couple rows, the
+   * occupied ones oldest-first. A cell holding only a partner's email (no
+   * account yet) isn't shown as its own box here — it surfaces as
+   * `partnerEmail` on the other role's occupied card instead. */
+  const buildSinglesForRole = (role: string) => {
+    const occupied: { index: number; member: RegisterMember; partnerEmail: string | null }[] = [];
+    const empty: { index: number }[] = [];
+    (data?.rows ?? []).forEach((row, index) => {
+      if (row.couple) return;
+      const cell = row.members[role] ?? null;
+      if (cell && cell.id !== null) {
+        const partnerCell = Object.entries(row.members).find(([r, m]) => r !== role && m)?.[1] ?? null;
+        occupied.push({ index, member: cell, partnerEmail: partnerCell?.email ?? null });
+      } else if (!cell) {
+        empty.push({ index });
+      }
+    });
+    occupied.sort((a, b) => (a.member.registered_at ?? '').localeCompare(b.member.registered_at ?? ''));
+    return { occupied, empty };
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="container mx-auto px-4 py-8">
@@ -703,55 +732,123 @@ export function EventRegisterPage() {
 
             {!loading && !error && data && (
               <>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-12">
-                        <span className="sr-only">{language === 'it' ? 'Coppia' : 'Couple'}</span>
-                      </TableHead>
-                      {data.roles.map(role => (
-                        <TableHead key={role}>{role}</TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.rows.map((row, index) => (
-                      <TableRow key={index}>
-                        <TableCell>
-                          {row.couple && (
-                            <span className="flex items-center gap-1">
-                              <Link2
-                                className="size-4 text-[#e67e22]"
-                                aria-label={language === 'it' ? 'Coppia' : 'Couple'}
-                              />
-                              {canEdit && (
-                                <Lock
-                                  className="size-3 text-gray-400"
-                                  aria-label={
-                                    language === 'it'
-                                      ? 'Le coppie non possono essere separate'
-                                      : 'Couples cannot be split'
-                                  }
-                                />
-                              )}
-                            </span>
-                          )}
-                        </TableCell>
-                        {data.roles.map(role => {
-                          const cell: CellRef = { row: index, role };
-                          const member = row.members[role] ?? null;
-                          const editable = canEdit && !row.couple;
-                          return (
+                {/* Couples: already paired at booking time, shown read-only. */}
+                <div className="mb-8">
+                  <h2 className="text-lg font-semibold text-[#2b2b2b] mb-1 flex items-center gap-2">
+                    <Link2 className="size-5 text-[#e67e22]" />
+                    {language === 'it' ? 'Coppie' : 'Couples'} ({coupleRowRefs.length})
+                  </h2>
+                  {canEdit && coupleRowRefs.length > 0 && (
+                    <p className="text-xs text-muted-foreground mb-3 flex items-center gap-1">
+                      <Lock className="size-3" />
+                      {language === 'it'
+                        ? 'Le coppie non possono essere separate dal registro.'
+                        : 'Couples cannot be split from the register.'}
+                    </p>
+                  )}
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        {data.roles.map(role => (
+                          <TableHead key={role}>{role}</TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {coupleRowRefs.map(({ row, index }) => (
+                        <TableRow key={index}>
+                          {data.roles.map(role => (
                             <TableCell key={role} className="align-top">
-                              <div className="flex items-start justify-between gap-2">
-                                <MemberCell
-                                  member={member}
-                                  language={language}
-                                  showAttended={data.consolidated}
-                                />
-                                {editable && (
-                                  <div className="flex flex-col items-end gap-1 shrink-0">
-                                    {member && (
+                              <MemberCell
+                                member={row.members[role] ?? null}
+                                language={language}
+                                showAttended={data.consolidated}
+                              />
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                      {coupleRowRefs.length === 0 && (
+                        <TableRow>
+                          <TableCell
+                            colSpan={data.roles.length}
+                            className="text-center text-muted-foreground py-6"
+                          >
+                            {language === 'it' ? 'Nessuna coppia.' : 'No couples.'}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {/* Singles: one column per role, oldest registration first. */}
+                <div>
+                  <h2 className="text-lg font-semibold text-[#2b2b2b] mb-3">
+                    {language === 'it' ? 'Singoli' : 'Singles'}
+                  </h2>
+                  <div className={`grid gap-4 grid-cols-1 ${data.roles.length === 2 ? 'md:grid-cols-2' : ''}`}>
+                    {data.roles.map(role => {
+                      const { occupied, empty } = buildSinglesForRole(role);
+                      return (
+                        <div key={role} className="flex flex-col gap-2">
+                          <div className="flex items-center justify-between">
+                            <h3 className="font-medium text-sm text-gray-700">
+                              {role} ({occupied.length})
+                            </h3>
+                            {canEdit && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-gray-400 hover:text-[#e67e22]"
+                                title={language === 'it' ? 'Aggiungi' : 'Add'}
+                                onClick={() => {
+                                  const newIndex = data.rows.length;
+                                  addRow();
+                                  setSearchQuery('');
+                                  setSearchResults([]);
+                                  setAddTarget({ row: newIndex, role });
+                                }}
+                              >
+                                <Plus className="size-4" />
+                              </Button>
+                            )}
+                          </div>
+
+                          {occupied.map(({ index, member, partnerEmail }) => {
+                            const cell: CellRef = { row: index, role };
+                            return (
+                              <Card key={`${index}-${role}`}>
+                                <CardContent className="p-3 flex items-start justify-between gap-2">
+                                  <div className="flex flex-col gap-1">
+                                    <span className="text-sm font-medium">
+                                      {member.first_name} {member.last_name}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">{member.email}</span>
+                                    {member.status && member.status !== 'payed' && (
+                                      <Badge variant="outline" className="w-fit text-amber-700 border-amber-300 bg-amber-50">
+                                        {member.status}
+                                      </Badge>
+                                    )}
+                                    {partnerEmail && (
+                                      <span className="text-xs text-muted-foreground">
+                                        {language === 'it' ? 'Partner: ' : 'Partner: '}{partnerEmail}
+                                      </span>
+                                    )}
+                                    {data.consolidated && member.attended !== undefined && (
+                                      member.attended ? (
+                                        <Badge variant="outline" className="w-fit text-green-700 border-green-300 bg-green-50">
+                                          {language === 'it' ? 'Presente' : 'Present'}
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="outline" className="w-fit text-gray-500 border-gray-300 bg-gray-50">
+                                          {language === 'it' ? 'Assente' : 'Absent'}
+                                        </Badge>
+                                      )
+                                    )}
+                                  </div>
+                                  {canEdit && (
+                                    <div className="flex flex-col items-end gap-1 shrink-0">
                                       <div className="flex items-center gap-1">
                                         <Button
                                           variant="ghost"
@@ -762,9 +859,7 @@ export function EventRegisterPage() {
                                               : 'text-gray-400 hover:text-[#e67e22]'
                                           }
                                           title={language === 'it' ? 'Sposta' : 'Move'}
-                                          onClick={() =>
-                                            setMoveSource(isSource(cell) ? null : cell)
-                                          }
+                                          onClick={() => setMoveSource(isSource(cell) ? null : cell)}
                                         >
                                           <ArrowLeftRight className="size-4" />
                                         </Button>
@@ -781,65 +876,71 @@ export function EventRegisterPage() {
                                           </Button>
                                         )}
                                       </div>
-                                    )}
-                                    {moveSource && !isSource(cell) && (
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="text-xs"
-                                        onClick={() => swapCells(moveSource, cell)}
-                                      >
-                                        {member
-                                          ? language === 'it' ? 'Scambia' : 'Swap'
-                                          : language === 'it' ? 'Sposta qui' : 'Move here'}
-                                      </Button>
-                                    )}
-                                    {!member && !moveSource && (
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="text-gray-400 hover:text-[#e67e22]"
-                                        title={language === 'it' ? 'Aggiungi utente' : 'Add user'}
-                                        onClick={() => {
-                                          setSearchQuery('');
-                                          setSearchResults([]);
-                                          setAddTarget(cell);
-                                        }}
-                                      >
-                                        <UserPlus className="size-4" />
-                                      </Button>
-                                    )}
-                                  </div>
+                                      {moveSource && !isSource(cell) && (
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          className="text-xs"
+                                          onClick={() => swapCells(moveSource, cell)}
+                                        >
+                                          {language === 'it' ? 'Scambia' : 'Swap'}
+                                        </Button>
+                                      )}
+                                    </div>
+                                  )}
+                                </CardContent>
+                              </Card>
+                            );
+                          })}
+
+                          {canEdit && empty.map(({ index }) => {
+                            const cell: CellRef = { row: index, role };
+                            return (
+                              <div
+                                key={`${index}-${role}-empty`}
+                                className="flex items-center justify-between gap-2 rounded-md border border-dashed border-gray-300 px-3 py-2"
+                              >
+                                <span className="text-xs text-muted-foreground">
+                                  {language === 'it' ? 'Posto libero' : 'Open slot'}
+                                </span>
+                                {moveSource && !isSource(cell) ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="text-xs"
+                                    onClick={() => swapCells(moveSource, cell)}
+                                  >
+                                    {language === 'it' ? 'Sposta qui' : 'Move here'}
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-gray-400 hover:text-[#e67e22]"
+                                    title={language === 'it' ? 'Aggiungi utente' : 'Add user'}
+                                    onClick={() => {
+                                      setSearchQuery('');
+                                      setSearchResults([]);
+                                      setAddTarget(cell);
+                                    }}
+                                  >
+                                    <UserPlus className="size-4" />
+                                  </Button>
                                 )}
                               </div>
-                            </TableCell>
-                          );
-                        })}
-                      </TableRow>
-                    ))}
-                    {data.rows.length === 0 && (
-                      <TableRow>
-                        <TableCell
-                          colSpan={data.roles.length + 1}
-                          className="text-center text-muted-foreground py-8"
-                        >
-                          {language === 'it' ? 'Nessun partecipante.' : 'No attendees.'}
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-                {canEdit && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-4 flex items-center gap-1"
-                    onClick={addRow}
-                  >
-                    <Plus className="size-4" />
-                    {language === 'it' ? 'Aggiungi riga' : 'Add row'}
-                  </Button>
-                )}
+                            );
+                          })}
+
+                          {occupied.length === 0 && empty.length === 0 && (
+                            <p className="text-xs text-muted-foreground py-2">
+                              {language === 'it' ? 'Nessuno.' : 'None.'}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </>
             )}
           </CardContent>
