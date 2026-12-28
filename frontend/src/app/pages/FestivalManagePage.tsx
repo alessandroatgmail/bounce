@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Loader2, Plus, Pencil, Trash2, FileDown } from 'lucide-react';
+import { Loader2, Plus, Pencil, Trash2, FileDown, Search } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { authFetch } from '../../lib/api';
@@ -21,6 +21,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import {
   Pagination, PaginationContent, PaginationItem, PaginationPrevious, PaginationNext, PaginationLink, PaginationEllipsis,
 } from '../components/ui/pagination';
@@ -618,6 +619,16 @@ function AccommodationTab() {
   );
 }
 
+const BOOKING_STATUS_CHOICES = [
+  { value: 'received',   label_it: 'Ricevuto',       label_en: 'Received'  },
+  { value: 'accepted',   label_it: 'Accettato',      label_en: 'Accepted'  },
+  { value: 'confirmed',  label_it: 'Confermato',     label_en: 'Confirmed' },
+  { value: 'payed',      label_it: 'Pagato',         label_en: 'Payed'     },
+  { value: 'cancelled',  label_it: 'Annullato',      label_en: 'Cancelled' },
+  { value: 'waiting',    label_it: 'In attesa',      label_en: 'Waiting'   },
+  { value: 'approving',  label_it: 'In approvazione', label_en: 'Approving' },
+];
+
 function FestivalBookingsTab() {
   const { accessToken } = useAuth();
   const { language } = useLanguage();
@@ -628,9 +639,9 @@ function FestivalBookingsTab() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
 
-  const { results: contributions, count, totalPages, loading, error } = useContributionAdminList(
-    accessToken, page, { event: numericEventId },
-  );
+  const [nameInput, setNameInput] = useState('');
+  const [debouncedName, setDebouncedName] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
 
   const goTo = (p: number) => {
     const clamped = Math.max(1, Math.min(p, totalPages));
@@ -640,6 +651,25 @@ function FestivalBookingsTab() {
       return next;
     }, { replace: true });
   };
+
+  // Debounce the free-text search 300ms so it doesn't refetch on every keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedName(nameInput);
+      goTo(1);
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameInput]);
+
+  const handleStatusFilter = (v: string) => {
+    setStatusFilter(v === 'all' ? '' : v);
+    goTo(1);
+  };
+
+  const { results: contributions, count, totalPages, loading, error } = useContributionAdminList(
+    accessToken, page, { event: numericEventId, name: debouncedName, status: statusFilter },
+  );
 
   const pageNumbers = (): (number | 'ellipsis')[] => {
     if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
@@ -652,6 +682,35 @@ function FestivalBookingsTab() {
     <div className="container mx-auto px-4 py-8">
       <Card>
         <CardContent className="pt-6 space-y-4">
+          <div className="flex flex-wrap gap-3">
+            <div className="relative flex-1 min-w-48">
+              <Search className="absolute left-2.5 top-2.5 size-4 text-gray-400 pointer-events-none" />
+              <Input
+                className="pl-8"
+                placeholder={language === 'it' ? 'Cerca per nome, cognome o email...' : 'Search by name, surname or email...'}
+                value={nameInput}
+                onChange={e => setNameInput(e.target.value)}
+              />
+            </div>
+
+            <Select
+              value={statusFilter === '' ? 'all' : statusFilter}
+              onValueChange={handleStatusFilter}
+            >
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder={language === 'it' ? 'Tutti gli stati' : 'All statuses'} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{language === 'it' ? 'Tutti gli stati' : 'All statuses'}</SelectItem>
+                {BOOKING_STATUS_CHOICES.map(s => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {language === 'it' ? s.label_it : s.label_en}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {loading ? (
             <div className="flex justify-center py-10">
               <Loader2 className="size-6 animate-spin text-gray-400" />
