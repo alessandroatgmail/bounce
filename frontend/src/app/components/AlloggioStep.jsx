@@ -48,32 +48,41 @@ const euro = { format: (n) => `€${amount.format(n)}` };
 /* Componenti di base                                                  */
 /* ------------------------------------------------------------------ */
 
-/** Gruppo di card selezionabili (radio button accessibili). */
-function ChoiceGroup({ name, legend, description, options, value, onChange, columns = 2, children }) {
+/**
+ * Gruppo di card selezionabili (radio button accessibili).
+ * Normalmente le opzioni stanno tutte su un'unica riga da `columns` colonne.
+ * Passando `rows` (array di array di opzioni) si può invece disporre le
+ * opzioni su più righe, ciascuna con tante colonne quante le sue opzioni
+ * (es. la camera con amici da sola in cima, le altre sotto).
+ */
+function ChoiceGroup({ name, legend, description, options, rows, value, onChange, columns = 2, children }) {
+  const rowGroups = rows ?? [options];
   return (
     <fieldset className="alloggio__block">
       <legend className="alloggio__h2">{legend}</legend>
       {description && <p className="alloggio__muted alloggio__sub">{description}</p>}
-      <div className={`alloggio__choices alloggio__choices--${columns}`}>
-        {options.map((opt) => (
-          <label key={opt.id} className="choice">
-            <input
-              type="radio"
-              className="choice__input"
-              name={name}
-              value={opt.id}
-              checked={value === opt.id}
-              onChange={() => onChange(opt.id)}
-            />
-            <span className="choice__dot" aria-hidden="true" />
-            <span className="choice__text">
-              <span className="choice__title">{opt.label}</span>
-              {opt.hint && <span className="choice__hint">{opt.hint}</span>}
-              {opt.price != null && <span className="choice__price">{euro.format(opt.price)}</span>}
-            </span>
-          </label>
-        ))}
-      </div>
+      {rowGroups.map((rowOptions, i) => (
+        <div key={i} className={`alloggio__choices alloggio__choices--${rows ? rowOptions.length : columns}`}>
+          {rowOptions.map((opt) => (
+            <label key={opt.id} className="choice">
+              <input
+                type="radio"
+                className="choice__input"
+                name={name}
+                value={opt.id}
+                checked={value === opt.id}
+                onChange={() => onChange(opt.id)}
+              />
+              <span className="choice__dot" aria-hidden="true" />
+              <span className="choice__text">
+                <span className="choice__title">{opt.label}</span>
+                {opt.hint && <span className="choice__hint">{opt.hint}</span>}
+                {opt.price != null && <span className="choice__price">{euro.format(opt.price)}</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      ))}
       {children}
     </fieldset>
   );
@@ -293,6 +302,10 @@ export default function AlloggioStep({
   const room = rooms.find((r) => r.id === roomId) || null;
   const mateCount = room ? Math.max(room.capacity - 1, 0) : 0;
   const types = useMemo(() => roomTypesFor(gender), [gender]);
+  // La camera con amici va sempre per prima, da sola sulla sua riga; le
+  // altre (camera di genere e/o mista) vanno sotto, sulla riga successiva.
+  const friendsType = useMemo(() => types.find((rt) => rt.id === "friends") || null, [types]);
+  const otherTypes = useMemo(() => types.filter((rt) => rt.id !== "friends"), [types]);
 
   // Il numero di campi email segue la capienza della camera.
   useEffect(() => {
@@ -411,8 +424,10 @@ export default function AlloggioStep({
               legend={t("festival.extras.alloggio.roomTypeLegend")}
               value={roomType}
               onChange={setRoomType}
-              columns={types.length}
-              options={types.map((rt) => ({ id: rt.id, label: t(rt.labelKey), hint: t(rt.hintKey) }))}
+              rows={[
+                friendsType ? [{ id: friendsType.id, label: t(friendsType.labelKey), hint: t(friendsType.hintKey) }] : [],
+                otherTypes.map((rt) => ({ id: rt.id, label: t(rt.labelKey), hint: t(rt.hintKey) })),
+              ].filter((row) => row.length > 0)}
             >
               <p className="alloggio__muted alloggio__small">
                 {t("festival.extras.alloggio.genderBasedNotePrefix")}
