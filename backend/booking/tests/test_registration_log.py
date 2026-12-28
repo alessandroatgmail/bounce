@@ -77,3 +77,30 @@ class TestRegistrationLogOutcome:
         log = RegistrationLog.objects.get()
         assert log.status_code == http_status.HTTP_400_BAD_REQUEST
         assert log.errors == response.data
+
+
+class TestRegistrationLogUserAgent:
+    """The log also captures HTTP_USER_AGENT/HTTP_REFERER off the request —
+    which device/browser and which page a registration attempt actually
+    came from, to tell apart e.g. a stuck mobile client from a genuinely
+    reachable code path without guessing from the body alone."""
+
+    def test_records_user_agent_and_referer(self, student_client, student_user):
+        response = student_client.post(
+            BASE_URL, {"membership_id": 999999}, format="json",
+            HTTP_USER_AGENT="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+            HTTP_REFERER="https://example.com/events",
+        )
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        log = RegistrationLog.objects.get()
+        assert log.user_agent == "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+        assert log.referer == "https://example.com/events"
+
+    def test_records_null_user_agent_and_referer_when_absent(self, student_client, student_user):
+        response = student_client.post(BASE_URL, {"membership_id": 999999}, format="json")
+
+        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        log = RegistrationLog.objects.get()
+        assert log.user_agent is None
+        assert log.referer is None

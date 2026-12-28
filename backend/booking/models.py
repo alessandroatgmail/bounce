@@ -295,6 +295,12 @@ class RegistrationLog(models.Model):
     endpoint = models.CharField(max_length=50)
     body = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+    # Raw HTTP_USER_AGENT / HTTP_REFERER off request.META — which device/
+    # browser and which page the request actually came from, to tell a
+    # stuck mobile client apart from a genuine reachable code path without
+    # guessing from the body alone.
+    user_agent = models.TextField(null=True, blank=True)
+    referer = models.TextField(null=True, blank=True)
     # Filled in right after the request finishes — null still means "the
     # process never got back here" (e.g. an unhandled 500), not "pending",
     # since this view always runs synchronously.
